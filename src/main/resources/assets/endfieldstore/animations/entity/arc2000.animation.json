@@ -1,0 +1,71 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "animation.arc2000.xingzou": {
+      "loop": true,
+      "animation_length": 1,
+      "bones": {
+        "Blun3": {
+          "rotation": {
+            "0.0": [0, 0, 0],
+            "1.0": [360, 0, 0]
+          }
+        },
+        "Houlun": {
+          "rotation": {
+            "0.0": [0, 0, 0],
+            "1.0": [360, 0, 0]
+          }
+        }
+      }
+    },
+    "animation.arc2000.left_turn": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.25,
+      "bones": {
+        "bone140": {
+          "rotation": {
+            "0.0": [0, 0, 0],
+            "0.25": [0, -27.5, 0]
+          }
+        }
+      }
+    },
+    "animation.arc2000.right_turn": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.25,
+      "bones": {
+        "bone140": {
+          "rotation": {
+            "0.0": [0, 0, 0],
+            "0.25": [0, 27.5, 0]
+          }
+        }
+      }
+    },
+    "animation.arc2000.left_turn_return": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.25,
+      "bones": {
+        "bone140": {
+          "rotation": {
+            "0.0": [0, -27.5, 0],
+            "0.25": [0, 0, 0]
+          }
+        }
+      }
+    },
+    "animation.arc2000.right_turn_return": {
+      "loop": "hold_on_last_frame",
+      "animation_length": 0.25,
+      "bones": {
+        "bone140": {
+          "rotation": {
+            "0.0": [0, 27.5, 0],
+            "0.25": [0, 0, 0]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "loader": "geckolib:geo",
+  "textures": {
+    "particle": "endfieldstore:block/kuaidifasheqi1"
+  }
+}

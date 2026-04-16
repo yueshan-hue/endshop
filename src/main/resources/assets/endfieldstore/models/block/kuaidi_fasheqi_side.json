@@ -1,0 +1,6 @@
+{
+  "parent": "block/cube_all",
+  "textures": {
+    "all": "endfieldstore:block/kuaidi_fasheqi_side"
+  }
+}

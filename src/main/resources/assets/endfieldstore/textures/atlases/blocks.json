@@ -1,0 +1,14 @@
+{
+  "textures": {
+    "block": {
+      "example_block": "examplemod:block/example_block"
+    },
+    "item": {
+      "example_block": "examplemod:item/example_block",
+      "example_item": "examplemod:item/example_item"
+    },
+    "gui": {
+      "custom_overlay": "examplemod:gui/custom_overlay"
+    }
+  }
+}

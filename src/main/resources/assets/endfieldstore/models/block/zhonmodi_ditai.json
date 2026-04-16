@@ -1,0 +1,6 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "particle": "endfieldstore:block/zhonmodi_ditai"
+  }
+}

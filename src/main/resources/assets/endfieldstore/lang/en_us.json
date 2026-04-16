@@ -1,0 +1,11 @@
+{
+  "itemGroup.examplemod": "Terminus Shop",
+  "block.examplemod.example_block": "Example Block",
+  "item.examplemod.example_item": "Example Item",
+  "gui.examplemod.shop_title": "Access Base",
+  "gui.examplemod.gold": "Dispatch Scroll: %s",
+  "gui.examplemod.level": "Reputation Level: %s",
+  "gui.examplemod.quests": "Quests: %s/%s",
+  "key.examplemod.toggle_gui": "Toggle GUI",
+  "category.examplemod": "Terminus Shop"
+}

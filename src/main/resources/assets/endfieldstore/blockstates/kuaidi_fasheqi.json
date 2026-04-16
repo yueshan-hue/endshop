@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "endfieldstore:block/kuaidi_fasheqi"
+    },
+    "facing=south": {
+      "model": "endfieldstore:block/kuaidi_fasheqi",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "endfieldstore:block/kuaidi_fasheqi",
+      "y": 270
+    },
+    "facing=east": {
+      "model": "endfieldstore:block/kuaidi_fasheqi",
+      "y": 90
+    }
+  }
+}
