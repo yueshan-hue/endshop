@@ -111,17 +111,12 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         if (requiredCount <= 0) return;
 
         String cargoType = "";
-        int textColor = 0xFFFFFF;
-
         if (requiredCount >= 8000) {
             cargoType = "大型货物";
-            textColor = 0xFF5555;
         } else if (requiredCount >= 4000) {
             cargoType = "中型货物";
-            textColor = 0xFFAA00;
         } else if (requiredCount >= 2000) {
             cargoType = "小型货物";
-            textColor = 0x55FF55;
         } else {
             return;
         }
@@ -137,7 +132,28 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         int centerX = guiLeft + (BACKGROUND_WIDTH / 2) - (textWidth / 2);
         int centerY = guiTop + 5;
 
-        guiGraphics.drawString(this.font, displayText, centerX, centerY, textColor, true);
+        // 改为普通白色文字
+        guiGraphics.drawString(this.font, displayText, centerX, centerY, 0xFFFFFF, true);
+    }
+
+    /**
+     * 根据剩余时间占比获取倒计时颜色
+     * 绿色: >75%, 蓝色: >50%, 黄色: >25%, 红色: ≤25%
+     */
+    private int getCountdownColor(long remainingTicks) {
+        if (remainingTicks <= 0) {
+            return 0xFFFF5555; // 红色（已超时）
+        }
+        double ratio = (double) remainingTicks / TICKS_PER_DAY;
+        if (ratio > 0.75) {
+            return 0xFF55FF55; // 绿色
+        } else if (ratio > 0.5) {
+            return 0xFF55AAFF; // 蓝色
+        } else if (ratio > 0.25) {
+            return 0xFFFFFF55; // 黄色
+        } else {
+            return 0xFFFF5555; // 红色
+        }
     }
 
     private void renderCountdownText(GuiGraphics guiGraphics, int guiLeft, int guiTop) {
@@ -156,14 +172,14 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
             String timeoutText = "已超时";
             int textWidth = this.font.width(timeoutText);
             int centerX = guiLeft + (BACKGROUND_WIDTH / 2) - (textWidth / 2);
-            int centerY = guiTop + 15;  // 标题下方10像素
-            guiGraphics.drawString(this.font, timeoutText, centerX, centerY, 0xFF5555, true);
+            int centerY = guiTop + 15;
+            guiGraphics.drawString(this.font, timeoutText, centerX, centerY, 0xFFFF5555, true);
         } else {
             String countdownText = formatCountdown(remainingTicks);
-            int textColor = remainingTicks < TICKS_PER_DAY / 4 ? 0xFFFF5555 : 0xFFAAFF55;
+            int textColor = getCountdownColor(remainingTicks);
             int textWidth = this.font.width(countdownText);
             int centerX = guiLeft + (BACKGROUND_WIDTH / 2) - (textWidth / 2);
-            int centerY = guiTop + 15;  // 标题下方10像素
+            int centerY = guiTop + 15;
             guiGraphics.drawString(this.font, countdownText, centerX, centerY, textColor, true);
         }
     }
@@ -193,6 +209,30 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         }
     }
 
+    /**
+     * 根据当前进度获取数量显示颜色
+     * 绿色: 已满（currentCount >= requiredCount）
+     * 黄色: 进度 > 50%
+     * 蓝色: 进度 > 25%
+     * 红色: 进度 ≤ 25%
+     */
+    private int getProgressColor(int currentCount, int requiredCount) {
+        if (requiredCount <= 0) {
+            return 0xFFFFFF; // 白色
+        }
+        if (currentCount >= requiredCount) {
+            return 0xFF55FF55; // 绿色
+        }
+        double ratio = (double) currentCount / requiredCount;
+        if (ratio > 0.5) {
+            return 0xFFFFFF55; // 黄色
+        } else if (ratio > 0.25) {
+            return 0xFF55AAFF; // 蓝色
+        } else {
+            return 0xFFFF5555; // 红色
+        }
+    }
+
     private void renderTaskItemIcon(GuiGraphics guiGraphics, int guiLeft, int guiTop) {
         String itemId = menu.getItemId();
         int requiredCount = menu.getRequiredCount();
@@ -219,10 +259,21 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         int textOffsetX = 18;
         int textOffsetY = 4;
 
+        // 获取当前已放入数量
+        KuaidiXiangBlockEntity blockEntity = menu.getBlockEntity();
+        int currentCount = 0;
+        if (blockEntity != null) {
+            ItemStack slotStack = blockEntity.getItem(0);
+            currentCount = slotStack.isEmpty() ? 0 : slotStack.getCount();
+        }
+
+        // 根据进度获取颜色
+        int textColor = getProgressColor(currentCount, requiredCount);
+
         String countText = String.valueOf(requiredCount);
         int textX = iconX + textOffsetX;
         int textY = iconY + textOffsetY;
 
-        guiGraphics.drawString(this.font, countText, textX, textY, 0xFFFFFF, true);
+        guiGraphics.drawString(this.font, countText, textX, textY, textColor, true);
     }
 }

@@ -602,6 +602,26 @@ public class WarehouseGUI extends Screen {
         return remaining > 0 ? remaining : 0;
     }
 
+    /**
+     * 根据剩余时间占比获取倒计时颜色
+     * 绿色: >75%, 蓝色: >50%, 黄色: >25%, 红色: ≤25%
+     */
+    private int getCountdownColor(long remainingTicks) {
+        if (remainingTicks <= 0) {
+            return 0xFFFF5555; // 红色（已超时）
+        }
+        double ratio = (double) remainingTicks / TICKS_PER_DAY;
+        if (ratio > 0.75) {
+            return 0xFF55FF55; // 绿色
+        } else if (ratio > 0.5) {
+            return 0xFF55AAFF; // 蓝色
+        } else if (ratio > 0.25) {
+            return 0xFFFFFF55; // 黄色
+        } else {
+            return 0xFFFF5555; // 红色
+        }
+    }
+
     public void syncServerTickTime(long serverTickTime) {
         this.lastServerTickTime = serverTickTime;
         this.lastRealTimeUpdate = System.currentTimeMillis();
@@ -1578,7 +1598,7 @@ public class WarehouseGUI extends Screen {
             } else {
                 long remaining = getRemainingTicks(effectiveTime);
                 String countdownText = "剩余时间: " + formatCountdown(remaining);
-                int countdownColor = remaining < TICKS_PER_DAY / 4 ? 0xFFFF5555 : 0xFFAAFF55;
+                int countdownColor = getCountdownColor(remaining);
                 int countdownX = box.x + (box.width - this.font.width(countdownText)) / 2;
                 int countdownY = afterItemsY + 2;
                 guiGraphics.drawString(this.font, countdownText, countdownX, countdownY, countdownColor, false);
@@ -1636,7 +1656,7 @@ public class WarehouseGUI extends Screen {
             } else {
                 long remaining = getRemainingTicks(transferredTime);
                 String countdownText = "剩余时间: " + formatCountdown(remaining);
-                int countdownColor = remaining < TICKS_PER_DAY / 4 ? 0xFFFF5555 : 0xFFAAFF55;
+                int countdownColor = getCountdownColor(remaining);
                 int countdownX = box.x + (box.width - this.font.width(countdownText)) / 2;
                 int countdownY = afterItemsY + 2;
                 guiGraphics.drawString(this.font, countdownText, countdownX, countdownY, countdownColor, false);
@@ -1942,7 +1962,7 @@ public class WarehouseGUI extends Screen {
             } else {
                 long remaining = getRemainingTicks(task.acceptedTime);
                 String countdownText = "剩余时间: " + formatCountdown(remaining);
-                int countdownColor = remaining < TICKS_PER_DAY / 4 ? 0xFFFF5555 : 0xFFAAFF55;
+                int countdownColor = getCountdownColor(remaining);
                 int countdownX = x + (width - this.font.width(countdownText)) / 2;
                 int countdownY = afterItemsY + 2;
                 guiGraphics.drawString(this.font, countdownText, countdownX, countdownY, countdownColor, false);
