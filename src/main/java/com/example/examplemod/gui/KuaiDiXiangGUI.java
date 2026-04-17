@@ -57,13 +57,15 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
 
     private void onCompleteButtonClick() {
         KuaidiXiangBlockEntity blockEntity = menu.getBlockEntity();
-        if (blockEntity != null) {
+        if (blockEntity != null && minecraft != null && minecraft.gameMode != null) {
             ItemStack slotStack = blockEntity.getItem(0);
             int currentCount = slotStack.isEmpty() ? 0 : slotStack.getCount();
             int requiredCount = menu.getRequiredCount();
 
             if (currentCount >= requiredCount && requiredCount > 0) {
                 EndfieldStoreMod.LOGGER.info("【调试】完成按钮被点击，任务完成！");
+                // 发送破坏方块的数据包到服务端
+                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0);
                 this.onClose();
             }
         }
@@ -132,27 +134,22 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         int centerX = guiLeft + (BACKGROUND_WIDTH / 2) - (textWidth / 2);
         int centerY = guiTop + 5;
 
-        // 改为普通白色文字
         guiGraphics.drawString(this.font, displayText, centerX, centerY, 0xFFFFFF, true);
     }
 
-    /**
-     * 根据剩余时间占比获取倒计时颜色
-     * 绿色: >75%, 蓝色: >50%, 黄色: >25%, 红色: ≤25%
-     */
     private int getCountdownColor(long remainingTicks) {
         if (remainingTicks <= 0) {
-            return 0xFFFF5555; // 红色（已超时）
+            return 0xFFFF5555;
         }
         double ratio = (double) remainingTicks / TICKS_PER_DAY;
         if (ratio > 0.75) {
-            return 0xFF55FF55; // 绿色
+            return 0xFF55FF55;
         } else if (ratio > 0.5) {
-            return 0xFF55AAFF; // 蓝色
+            return 0xFF55AAFF;
         } else if (ratio > 0.25) {
-            return 0xFFFFFF55; // 黄色
+            return 0xFFFFFF55;
         } else {
-            return 0xFFFF5555; // 红色
+            return 0xFFFF5555;
         }
     }
 
@@ -168,7 +165,6 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         long remainingTicks = TICKS_PER_DAY - elapsed;
 
         if (remainingTicks <= 0) {
-            // 超时显示红色
             String timeoutText = "已超时";
             int textWidth = this.font.width(timeoutText);
             int centerX = guiLeft + (BACKGROUND_WIDTH / 2) - (textWidth / 2);
@@ -209,27 +205,20 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         }
     }
 
-    /**
-     * 根据当前进度获取数量显示颜色
-     * 绿色: 已满（currentCount >= requiredCount）
-     * 黄色: 进度 > 50%
-     * 蓝色: 进度 > 25%
-     * 红色: 进度 ≤ 25%
-     */
     private int getProgressColor(int currentCount, int requiredCount) {
         if (requiredCount <= 0) {
-            return 0xFFFFFF; // 白色
+            return 0xFFFFFF;
         }
         if (currentCount >= requiredCount) {
-            return 0xFF55FF55; // 绿色
+            return 0xFF55FF55;
         }
         double ratio = (double) currentCount / requiredCount;
         if (ratio > 0.5) {
-            return 0xFFFFFF55; // 黄色
+            return 0xFFFFFF55;
         } else if (ratio > 0.25) {
-            return 0xFF55AAFF; // 蓝色
+            return 0xFF55AAFF;
         } else {
-            return 0xFFFF5555; // 红色
+            return 0xFFFF5555;
         }
     }
 
@@ -259,7 +248,6 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         int textOffsetX = 18;
         int textOffsetY = 4;
 
-        // 获取当前已放入数量
         KuaidiXiangBlockEntity blockEntity = menu.getBlockEntity();
         int currentCount = 0;
         if (blockEntity != null) {
@@ -267,7 +255,6 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
             currentCount = slotStack.isEmpty() ? 0 : slotStack.getCount();
         }
 
-        // 根据进度获取颜色
         int textColor = getProgressColor(currentCount, requiredCount);
 
         String countText = String.valueOf(requiredCount);
