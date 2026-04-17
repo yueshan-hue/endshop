@@ -101,8 +101,9 @@ public class DispatchScrollSystem {
     public boolean removeWuling(Player player, long amount) {
         if (player == null || amount <= 0) return false;
         PlayerData data = playerDataMap.computeIfAbsent(player.getUUID(), k -> new PlayerData());
-        if (data.wuling >= amount) {
-            data.wuling -= amount;
+        long toRemove = Math.min(data.wuling, amount);
+        if (toRemove > 0) {
+            data.wuling -= toRemove;
             dirty = true;
             if (!player.level().isClientSide()) {
                 saveData(player.level());
@@ -130,8 +131,9 @@ public class DispatchScrollSystem {
     public boolean removeSihao(Player player, long amount) {
         if (player == null || amount <= 0) return false;
         PlayerData data = playerDataMap.computeIfAbsent(player.getUUID(), k -> new PlayerData());
-        if (data.sihao >= amount) {
-            data.sihao -= amount;
+        long toRemove = Math.min(data.sihao, amount);
+        if (toRemove > 0) {
+            data.sihao -= toRemove;
             dirty = true;
             if (!player.level().isClientSide()) {
                 saveData(player.level());
