@@ -21,7 +21,8 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
 
     private static final long TICKS_PER_DAY = 24000L;
 
-    private Button completeButton;
+    private Button submitButton;    // 提交按钮（左边）
+    private Button completeButton;  // 完成按钮（右边）
 
     public KuaiDiXiangGUI(KuaiDiXiangMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -38,20 +39,37 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         this.inventoryLabelY = this.imageHeight - 94;
 
         // ========== 按钮位置变量（改这里调整按钮位置和大小）==========
-        int buttonX = 85;
-        int buttonY = 59;
         int buttonWidth = 40;
         int buttonHeight = 20;
+        int buttonY = 59;
+        int gap = 5;  // 两个按钮之间的间距
+        // 计算两个按钮的位置（提交按钮在左，完成按钮在右）
+        int submitButtonX = 85;
+        int completeButtonX = submitButtonX + buttonWidth + gap;
         // =========================================================
 
+        // 提交按钮（左边）- 目前没有功能，只是一个占位按钮
+        this.submitButton = Button.builder(
+                        Component.literal("提交"),
+                        button -> {
+                            // TODO: 后续添加提交功能
+                            EndfieldStoreMod.LOGGER.info("【调试】提交按钮被点击，暂无功能");
+                        }
+                )
+                .bounds(this.leftPos + submitButtonX, this.topPos + buttonY, buttonWidth, buttonHeight)
+                .build();
+
+        // 完成按钮（右边）
         this.completeButton = Button.builder(
                         Component.literal("完成"),
                         button -> onCompleteButtonClick()
                 )
-                .bounds(this.leftPos + buttonX, this.topPos + buttonY, buttonWidth, buttonHeight)
+                .bounds(this.leftPos + completeButtonX, this.topPos + buttonY, buttonWidth, buttonHeight)
                 .build();
 
+        this.submitButton.active = true;
         this.completeButton.active = false;
+        this.addRenderableWidget(this.submitButton);
         this.addRenderableWidget(this.completeButton);
     }
 
@@ -81,7 +99,7 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
             int currentCount = slotStack.isEmpty() ? 0 : slotStack.getCount();
             int requiredCount = menu.getRequiredCount();
 
-            // 只有当物品数量 >= 需要数量时，按钮才可点击
+            // 只有当物品数量 >= 需要数量时，完成按钮才可点击
             this.completeButton.active = currentCount >= requiredCount && requiredCount > 0;
         } else {
             this.completeButton.active = false;
