@@ -7,6 +7,8 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.UUID;
@@ -52,11 +54,18 @@ public record DispatchDataSyncPacket(
                 constructionGUI.updateDispatchData(packet.wulingAmount(), packet.sihaoAmount());
             } else if (mc.screen instanceof WarehouseGUI warehouseGUI) {
                 warehouseGUI.updateDispatchData(packet.wulingAmount(), packet.sihaoAmount());
-            } else if (mc.screen instanceof ResourceGUI resourceGUI) {  // ← 添加这一行
-                resourceGUI.updateDispatchData(packet.wulingAmount(), packet.sihaoAmount());  // ← 添加这一行
-            }else if (mc.screen instanceof EnvironmentMonitorGUI environmentGUI) {  // 添加这一行
-                environmentGUI.updateDispatchData(packet.wulingAmount(), packet.sihaoAmount());  // 添加这一行
+            } else if (mc.screen instanceof ResourceGUI resourceGUI) {
+                resourceGUI.updateDispatchData(packet.wulingAmount(), packet.sihaoAmount());
+            } else if (mc.screen instanceof EnvironmentMonitorGUI environmentGUI) {
+                environmentGUI.updateDispatchData(packet.wulingAmount(), packet.sihaoAmount());
             }
         });
+    }
+
+    // 添加这个静态方法，方便发送同步包给玩家
+    public static void sendToPlayer(ServerPlayer player, long wulingAmount, long sihaoAmount) {
+        if (player != null) {
+            PacketDistributor.sendToPlayer(player, new DispatchDataSyncPacket(player.getUUID(), wulingAmount, sihaoAmount));
+        }
     }
 }

@@ -1,5 +1,7 @@
+// 文件路径: com/example/examplemod/data/DispatchScrollSystem.java
 package com.example.examplemod.data;
 
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.nbt.CompoundTag;
@@ -22,6 +24,9 @@ public class DispatchScrollSystem {
     private final Map<UUID, PlayerData> playerDataMap = new ConcurrentHashMap<>();
     private Path savePath;
     private boolean dirty = false;
+
+    // 添加服务器实例引用，用于离线保存
+    private MinecraftServer serverInstance;
 
     private static final Map<UUID, Long> guiOpenTimes = new ConcurrentHashMap<>();
     private static final long GUI_CACHE_CLEANUP_DELAY_MS = 600000;
@@ -80,6 +85,7 @@ public class DispatchScrollSystem {
     private void initSavePath(Level level) {
         if (savePath == null && level.getServer() != null) {
             savePath = level.getServer().getWorldPath(LevelResource.ROOT).resolve("data").resolve("dispatch_scrolls.dat");
+            serverInstance = level.getServer();
         }
     }
 
@@ -153,6 +159,89 @@ public class DispatchScrollSystem {
         return data != null ? data.sihao : 0;
     }
 
+    // ==================== 新增：通过 UUID 设置武令值（用于离线玩家） ====================
+    public void setWulingByUUID(UUID playerId, long amount) {
+        if (playerId == null) return;
+        PlayerData data = playerDataMap.computeIfAbsent(playerId, k -> new PlayerData());
+        data.wuling = Math.max(0, amount);
+        dirty = true;
+        // 尝试立即保存
+        if (serverInstance != null && serverInstance.overworld() != null) {
+            saveData(serverInstance.overworld());
+        }
+    }
+
+    // ==================== 新增：通过 UUID 设置四号值（用于离线玩家） ====================
+    public void setSihaoByUUID(UUID playerId, long amount) {
+        if (playerId == null) return;
+        PlayerData data = playerDataMap.computeIfAbsent(playerId, k -> new PlayerData());
+        data.sihao = Math.max(0, amount);
+        dirty = true;
+        // 尝试立即保存
+        if (serverInstance != null && serverInstance.overworld() != null) {
+            saveData(serverInstance.overworld());
+        }
+    }
+
+    // ==================== 新增：通过 UUID 增加武令值（用于离线玩家） ====================
+    public void addWulingByUUID(UUID playerId, long amount) {
+        if (playerId == null || amount <= 0) return;
+        PlayerData data = playerDataMap.computeIfAbsent(playerId, k -> new PlayerData());
+        data.wuling += amount;
+        dirty = true;
+        if (serverInstance != null && serverInstance.overworld() != null) {
+            saveData(serverInstance.overworld());
+        }
+    }
+
+    // ==================== 新增：通过 UUID 增加四号值（用于离线玩家） ====================
+    public void addSihaoByUUID(UUID playerId, long amount) {
+        if (playerId == null || amount <= 0) return;
+        PlayerData data = playerDataMap.computeIfAbsent(playerId, k -> new PlayerData());
+        data.sihao += amount;
+        dirty = true;
+        if (serverInstance != null && serverInstance.overworld() != null) {
+            saveData(serverInstance.overworld());
+        }
+    }
+
+    // ==================== 新增：通过 UUID 减少武令值（用于离线玩家） ====================
+    public boolean removeWulingByUUID(UUID playerId, long amount) {
+        if (playerId == null || amount <= 0) return false;
+        PlayerData data = playerDataMap.computeIfAbsent(playerId, k -> new PlayerData());
+        long toRemove = Math.min(data.wuling, amount);
+        if (toRemove > 0) {
+            data.wuling -= toRemove;
+            dirty = true;
+            if (serverInstance != null && serverInstance.overworld() != null) {
+                saveData(serverInstance.overworld());
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // ==================== 新增：通过 UUID 减少四号值（用于离线玩家） ====================
+    public boolean removeSihaoByUUID(UUID playerId, long amount) {
+        if (playerId == null || amount <= 0) return false;
+        PlayerData data = playerDataMap.computeIfAbsent(playerId, k -> new PlayerData());
+        long toRemove = Math.min(data.sihao, amount);
+        if (toRemove > 0) {
+            data.sihao -= toRemove;
+            dirty = true;
+            if (serverInstance != null && serverInstance.overworld() != null) {
+                saveData(serverInstance.overworld());
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // ==================== 新增：获取所有玩家数据（用于调试） ====================
+    public Map<UUID, PlayerData> getAllPlayerData() {
+        return new ConcurrentHashMap<>(playerDataMap);
+    }
+
     private void saveData(Level level) {
         if (level.isClientSide() || !dirty) return;
 
@@ -220,6 +309,7 @@ public class DispatchScrollSystem {
                         data.sihao = playerTag.getLong("sihao");
                         playerDataMap.put(playerId, data);
                     } catch (IllegalArgumentException e) {
+                        // 忽略无效的 UUID
                     }
                 }
             }
@@ -281,5 +371,10 @@ public class DispatchScrollSystem {
     private static class PlayerData {
         private long wuling = 0;
         private long sihao = 0;
+
+        public long getWuling() { return wuling; }
+        public long getSihao() { return sihao; }
+        public void setWuling(long wuling) { this.wuling = wuling; }
+        public void setSihao(long sihao) { this.sihao = sihao; }
     }
 }

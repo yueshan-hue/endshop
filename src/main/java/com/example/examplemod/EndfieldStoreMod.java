@@ -1,5 +1,6 @@
 package com.example.examplemod;
 
+import com.example.examplemod.command.ModCommands;
 import com.example.examplemod.common.block.ZhongmodiDitaiBlock;
 import com.example.examplemod.data.WorldDataInitializer;
 import com.example.examplemod.data.PlayerTaskDataManager;
@@ -33,6 +34,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -106,8 +108,12 @@ public class EndfieldStoreMod {
             modEventBus.addListener(this::onRegisterMenuScreens);
         }
 
+        // 注册 NeoForge 事件总线监听器
         NeoForge.EVENT_BUS.register(this);
         NeoForge.EVENT_BUS.addListener(EndfieldStoreMod::onBlockRightClick);
+
+        // 注册命令 - 使用 NeoForge.EVENT_BUS，而不是 modEventBus
+        NeoForge.EVENT_BUS.addListener(this::registerCommands);
 
         try {
             Class<?> dispatchClass = Class.forName("com.example.examplemod.data.DispatchScrollSystem");
@@ -122,6 +128,16 @@ public class EndfieldStoreMod {
 
         LOGGER.info("ExampleMod 初始化完成");
         System.out.println("!!! ExampleMod 初始化完成 !!!");
+    }
+
+    /**
+     * 注册命令 - 使用 RegisterCommandsEvent
+     * 这个方法会由 NeoForge.EVENT_BUS 调用
+     */
+    private void registerCommands(RegisterCommandsEvent event) {
+        ModCommands.register(event.getDispatcher());
+        LOGGER.info("已注册所有命令");
+        System.out.println("!!! 命令注册成功 !!!");
     }
 
     private void clientSetup(final FMLClientSetupEvent event) {
