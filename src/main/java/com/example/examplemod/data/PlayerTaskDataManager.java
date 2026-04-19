@@ -4,16 +4,21 @@ package com.example.examplemod.data;
 import com.example.examplemod.EndfieldStoreMod;
 import com.example.examplemod.common.block.ModBlocks;
 import com.example.examplemod.common.blockentity.KuaidiXiangBlockEntity;
+import com.example.examplemod.common.item.ModItems;
 import com.example.examplemod.network.Diaoduquan.DispatchDataSyncPacket;
 import com.example.examplemod.network.WarehouseGUI.TaskSyncPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelResource;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -610,6 +615,99 @@ public class PlayerTaskDataManager {
         }
     }
 
+    // ==================== 背包物品清理相关方法 ====================
+
+    /**
+     * 清除玩家背包中指定委托的超时物品
+     */
+    private static boolean clearExpiredKuaidiFromInventory(ServerPlayer player, String taskId, String category) {
+        if (player == null) return false;
+
+        boolean cleared = false;
+        Inventory inventory = player.getInventory();
+
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (!stack.isEmpty() && stack.getItem() == ModItems.KUAIDI.get()) {
+                CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+                if (customData != null && !customData.isEmpty()) {
+                    CompoundTag tag = customData.copyTag();
+                    String itemTaskId = tag.getString("TaskId");
+                    if (taskId.equals(itemTaskId)) {
+                        inventory.setItem(i, ItemStack.EMPTY);
+                        cleared = true;
+                        EndfieldStoreMod.LOGGER.info("【调试】已清除玩家 {} 背包中的超时委托物品，任务ID: {}",
+                                player.getName().getString(), taskId);
+                    }
+                }
+            }
+        }
+
+        if (cleared) {
+            syncInventoryToClient(player);
+        }
+        return cleared;
+    }
+
+    /**
+     * 同步玩家背包到客户端
+     */
+    private static void syncInventoryToClient(ServerPlayer player) {
+        if (player != null) {
+            player.inventoryMenu.broadcastChanges();
+            EndfieldStoreMod.LOGGER.info("【调试】已同步玩家 {} 背包", player.getName().getString());
+        }
+    }
+
+    /**
+     * 清除玩家背包中指定地区的所有超时委托物品
+     */
+    private static void clearAllExpiredKuaidiInRegion(ServerPlayer player, String region) {
+        if (player == null) return;
+
+        boolean cleared = false;
+        Inventory inventory = player.getInventory();
+
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (!stack.isEmpty() && stack.getItem() == ModItems.KUAIDI.get()) {
+                CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+                if (customData != null && !customData.isEmpty()) {
+                    CompoundTag tag = customData.copyTag();
+                    String itemTaskId = tag.getString("TaskId");
+
+                    // 检查这个任务ID是否属于指定地区
+                    if (isTaskIdInRegion(itemTaskId, region)) {
+                        inventory.setItem(i, ItemStack.EMPTY);
+                        cleared = true;
+                        EndfieldStoreMod.LOGGER.info("【调试】已清除玩家 {} 背包中的超时委托物品，任务ID: {}, 地区: {}",
+                                player.getName().getString(), itemTaskId, region);
+                    }
+                }
+            }
+        }
+
+        if (cleared) {
+            syncInventoryToClient(player);
+        }
+    }
+
+    /**
+     * 检查任务ID是否属于指定地区
+     */
+    private static boolean isTaskIdInRegion(String taskId, String region) {
+        if (taskId == null || region == null) return false;
+
+        for (PlayerTaskData data : serverCache.values()) {
+            for (Task task : data.getTasks()) {
+                if (task != null && task.getTaskId().equals(taskId)) {
+                    return region.equals(task.getRegion());
+                }
+            }
+        }
+        return false;
+    }
+
     // ==================== 同步调度券数据到客户端 ====================
 
     private static void syncDispatchDataToClient(UUID playerId) {
@@ -628,7 +726,7 @@ public class PlayerTaskDataManager {
                 player.getName().getString(), wuling, sihao);
     }
 
-    // ==================== 原有方法（保持完整） ====================
+    // ==================== 原有方法 ====================
 
     private static synchronized ExecutorService getSaveExecutor() {
         if (saveExecutor == null || saveExecutor.isShutdown() || saveExecutor.isTerminated()) {
@@ -1463,7 +1561,6 @@ public class PlayerTaskDataManager {
         if ("武陵".equals(region)) {
             if (player != null) {
                 system.removeWuling(player, penaltyAmount);
-                // 扣除后同步数据
                 syncDispatchDataToClient(playerId);
             } else {
                 long currentWuling = system.getWulingByUUID(playerId);
@@ -1473,7 +1570,6 @@ public class PlayerTaskDataManager {
         } else if ("四号谷地".equals(region)) {
             if (player != null) {
                 system.removeSihao(player, penaltyAmount);
-                // 扣除后同步数据
                 syncDispatchDataToClient(playerId);
             } else {
                 long currentSihao = system.getSihaoByUUID(playerId);
@@ -1504,6 +1600,12 @@ public class PlayerTaskDataManager {
                             long lastUpdate = category.getLastUpdateTime();
                             if (lastUpdate > 0 && (currentTickTime - lastUpdate) >= TICKS_PER_DAY) {
                                 deductPenaltyForPlayer(data.getPlayerId(), data.getPlayerName(), task.getReward(), region);
+
+                                // 清除玩家背包中的超时委托物品
+                                ServerPlayer player = serverInstance.getPlayerList().getPlayer(data.getPlayerId());
+                                if (player != null) {
+                                    clearExpiredKuaidiFromInventory(player, task.getTaskId(), category.getCategory());
+                                }
 
                                 String taskKey = task.getTaskId() + "_" + category.getCategory();
                                 BlockPos boxPos = getBoxPosition(data.getPlayerId(), taskKey);
@@ -1589,7 +1691,7 @@ public class PlayerTaskDataManager {
             PlayerTaskData data = serverCache.get(playerId);
             if (data != null) {
                 refreshPlayerRegion(data, "四号谷地", currentDay);
-                EndfieldStoreMod.LOGGER.info("【调试】玩家 {} 四号谷地地区委托超时，已刷新整个地区", data.getPlayerName());
+                EndfieldStoreMod.LOGGER.info("【调试】玩家 {} 四号谷地委托超时，已刷新整个地区", data.getPlayerName());
             }
         }
     }
@@ -1608,6 +1710,13 @@ public class PlayerTaskDataManager {
                     long recordAge = currentTickTime - record.getTransferredTime();
                     if (recordAge >= TRANSFERRED_RECORD_EXPIRY_TICKS) {
                         deductPenaltyForPlayer(record.getAcceptedByUUID(), record.getAcceptedBy(), record.getReward(), "武陵");
+
+                        // 清除接取者背包中的超时委托物品
+                        ServerPlayer player = serverInstance.getPlayerList().getPlayer(record.getAcceptedByUUID());
+                        if (player != null) {
+                            clearExpiredKuaidiFromInventory(player, record.getTaskId(), record.getCategory());
+                        }
+
                         PlayerTaskData acceptorData = getPlayerTaskDataServer(record.getAcceptedByUUID(), record.getAcceptedBy());
                         if (acceptorData != null) {
                             checkAndRefreshIfNeedRefresh(acceptorData, "武陵");
@@ -1621,6 +1730,13 @@ public class PlayerTaskDataManager {
                     long recordAge = currentTickTime - record.getTransferredTime();
                     if (recordAge >= TRANSFERRED_RECORD_EXPIRY_TICKS) {
                         deductPenaltyForPlayer(record.getAcceptedByUUID(), record.getAcceptedBy(), record.getReward(), "四号谷地");
+
+                        // 清除接取者背包中的超时委托物品
+                        ServerPlayer player = serverInstance.getPlayerList().getPlayer(record.getAcceptedByUUID());
+                        if (player != null) {
+                            clearExpiredKuaidiFromInventory(player, record.getTaskId(), record.getCategory());
+                        }
+
                         PlayerTaskData acceptorData = getPlayerTaskDataServer(record.getAcceptedByUUID(), record.getAcceptedBy());
                         if (acceptorData != null) {
                             checkAndRefreshIfNeedRefresh(acceptorData, "四号谷地");
@@ -1653,6 +1769,13 @@ public class PlayerTaskDataManager {
                 if (record.isAccepted() && !record.isCompleted()) {
                     if (recordAge >= TRANSFERRED_RECORD_EXPIRY_TICKS) {
                         deductPenaltyForPlayer(record.getAcceptedByUUID(), record.getAcceptedBy(), record.getReward(), "武陵");
+
+                        // 清除接取者背包中的超时委托物品
+                        ServerPlayer player = serverInstance.getPlayerList().getPlayer(record.getAcceptedByUUID());
+                        if (player != null) {
+                            clearExpiredKuaidiFromInventory(player, record.getTaskId(), record.getCategory());
+                        }
+
                         toRemoveWuling.add(record);
                         EndfieldStoreMod.LOGGER.info("【调试】武陵公共池接取的委托超时，标记删除: {}", record.getTaskId());
                     } else if (!record.isNeedRefresh()) {
@@ -1665,6 +1788,13 @@ public class PlayerTaskDataManager {
                     PlayerTaskData ownerData = getPlayerTaskDataServer(record.getPlayerId(), record.getPlayerName());
                     if (ownerData != null) {
                         deductPenaltyForPlayer(record.getPlayerId(), record.getPlayerName(), record.getReward(), "武陵");
+
+                        // 清除原主人背包中的超时委托物品
+                        ServerPlayer ownerPlayer = serverInstance.getPlayerList().getPlayer(record.getPlayerId());
+                        if (ownerPlayer != null) {
+                            clearExpiredKuaidiFromInventory(ownerPlayer, record.getTaskId(), record.getCategory());
+                        }
+
                         refreshPlayerRegion(ownerData, "武陵", newGameDay);
 
                         for (Task task : ownerData.getTasks()) {
@@ -1699,6 +1829,13 @@ public class PlayerTaskDataManager {
                 if (record.isAccepted() && !record.isCompleted()) {
                     if (recordAge >= TRANSFERRED_RECORD_EXPIRY_TICKS) {
                         deductPenaltyForPlayer(record.getAcceptedByUUID(), record.getAcceptedBy(), record.getReward(), "四号谷地");
+
+                        // 清除接取者背包中的超时委托物品
+                        ServerPlayer player = serverInstance.getPlayerList().getPlayer(record.getAcceptedByUUID());
+                        if (player != null) {
+                            clearExpiredKuaidiFromInventory(player, record.getTaskId(), record.getCategory());
+                        }
+
                         toRemoveSihao.add(record);
                         EndfieldStoreMod.LOGGER.info("【调试】四号谷地公共池接取的委托超时，标记删除: {}", record.getTaskId());
                     } else if (!record.isNeedRefresh()) {
@@ -1711,6 +1848,13 @@ public class PlayerTaskDataManager {
                     PlayerTaskData ownerData = getPlayerTaskDataServer(record.getPlayerId(), record.getPlayerName());
                     if (ownerData != null) {
                         deductPenaltyForPlayer(record.getPlayerId(), record.getPlayerName(), record.getReward(), "四号谷地");
+
+                        // 清除原主人背包中的超时委托物品
+                        ServerPlayer ownerPlayer = serverInstance.getPlayerList().getPlayer(record.getPlayerId());
+                        if (ownerPlayer != null) {
+                            clearExpiredKuaidiFromInventory(ownerPlayer, record.getTaskId(), record.getCategory());
+                        }
+
                         refreshPlayerRegion(ownerData, "四号谷地", newGameDay);
 
                         for (Task task : ownerData.getTasks()) {
@@ -1722,6 +1866,7 @@ public class PlayerTaskDataManager {
                                         cat.setAccepted(false);
                                         cat.setNeedRefresh(false);
                                         ownerData.markDirty();
+                                        EndfieldStoreMod.LOGGER.info("【调试】四号谷地公共池委托超时，重置转交者 {} 的委托状态", ownerData.getPlayerName());
                                         break;
                                     }
                                 }
@@ -1945,7 +2090,6 @@ public class PlayerTaskDataManager {
                 PacketDistributor.sendToPlayer(player, new TaskSyncPacket(data, serverTickTime));
                 updateClientCache(playerId, playerName, data.toNBT());
 
-                // 登录时同步调度券数据
                 syncDispatchDataToClient(playerId);
 
                 EndfieldStoreMod.LOGGER.info("【调试】玩家 {} 登录，任务数据已加载并同步", playerName);

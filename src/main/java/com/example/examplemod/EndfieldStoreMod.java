@@ -77,9 +77,11 @@ public class EndfieldStoreMod {
                 BlockPos pos = buf.readBlockPos();
                 BlockEntity blockEntity = inv.player.level().getBlockEntity(pos);
                 if (blockEntity instanceof com.example.examplemod.common.blockentity.KuaidiXiangBlockEntity kxbe) {
-                    return new KuaiDiXiangMenu(id, inv, kxbe, kxbe);
+                    // 修改这里：只传入 inv 和 kxbe，不再传入 container
+                    return new KuaiDiXiangMenu(id, inv, kxbe);
                 }
-                return new KuaiDiXiangMenu(id, inv, new SimpleContainer(1), null);
+                // 如果找不到 blockEntity，传入 null（理论上不会发生）
+                return new KuaiDiXiangMenu(id, inv, null);
             }));
 
     public EndfieldStoreMod(IEventBus modEventBus, ModContainer modContainer) {

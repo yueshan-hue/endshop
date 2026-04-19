@@ -21,8 +21,9 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
 
     private static final long TICKS_PER_DAY = 24000L;
 
-    private Button submitButton;    // 提交按钮（左边）
-    private Button completeButton;  // 完成按钮（右边）
+    private Button completeButton;  // 完成按钮（最右边）
+    private Button putButton;       // 放入按钮（完成按钮左侧）
+    private Button takeButton;      // 取出按钮（放入按钮左侧）
 
     public KuaiDiXiangGUI(KuaiDiXiangMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
@@ -38,71 +39,111 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         this.inventoryLabelX = 8;
         this.inventoryLabelY = this.imageHeight - 94;
 
-        // ========== 按钮位置变量（改这里调整按钮位置和大小）==========
-        int buttonWidth = 40;
-        int buttonHeight = 20;
+        // ========== 按钮位置变量 ==========
+        int buttonHeight = 16;  // 与文字高度一致
+
+        // 获取按钮文字宽度
+        int takeTextWidth = this.font.width("取出");
+        int putTextWidth = this.font.width("放入");
+        int completeTextWidth = this.font.width("完成");
+
+        // 按钮宽度 = 文字宽度 + 内边距（左右各4像素）
+        int padding = 8;
+        int takeButtonWidth = takeTextWidth + padding;
+        int putButtonWidth = putTextWidth + padding;
+        int completeButtonWidth = completeTextWidth + padding;
+
         int buttonY = 59;
-        int gap = 5;  // 两个按钮之间的间距
-        // 计算两个按钮的位置（提交按钮在左，完成按钮在右）
-        int submitButtonX = 85;
-        int completeButtonX = submitButtonX + buttonWidth + gap;
+        int gap = 5;  // 按钮之间的间距
+
+        // 计算总宽度和起始X坐标（居中）
+        int totalButtonsWidth = takeButtonWidth + putButtonWidth + completeButtonWidth + gap * 2;
+        int startX = (BACKGROUND_WIDTH - totalButtonsWidth) / 2;
+
+        // 按钮顺序（从左到右）：取出、放入、完成
+        int takeButtonX = startX;
+        int putButtonX = takeButtonX + takeButtonWidth + gap;
+        int completeButtonX = putButtonX + putButtonWidth + gap;
         // =========================================================
 
-        // 提交按钮（左边）- 目前没有功能，只是一个占位按钮
-        this.submitButton = Button.builder(
-                        Component.literal("提交"),
+        // 取出按钮（最左边）- 默认不可点击
+        this.takeButton = Button.builder(
+                        Component.literal("取出"),
                         button -> {
-                            // TODO: 后续添加提交功能
-                            EndfieldStoreMod.LOGGER.info("【调试】提交按钮被点击，暂无功能");
+                            if (minecraft != null && minecraft.gameMode != null && takeButton.active) {
+                                // 发送取出按钮点击 (id = 2)
+                                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 2);
+                                // 刷新当前数量
+                                menu.refreshCurrentCount();
+                            }
                         }
                 )
-                .bounds(this.leftPos + submitButtonX, this.topPos + buttonY, buttonWidth, buttonHeight)
+                .bounds(this.leftPos + takeButtonX, this.topPos + buttonY, takeButtonWidth, buttonHeight)
+                .build();
+        this.takeButton.active = false;  // 默认不可点击
+
+        // 放入按钮
+        this.putButton = Button.builder(
+                        Component.literal("放入"),
+                        button -> {
+                            if (minecraft != null && minecraft.gameMode != null) {
+                                // 发送放入按钮点击 (id = 1)
+                                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 1);
+                                // 刷新当前数量
+                                menu.refreshCurrentCount();
+                            }
+                        }
+                )
+                .bounds(this.leftPos + putButtonX, this.topPos + buttonY, putButtonWidth, buttonHeight)
                 .build();
 
-        // 完成按钮（右边）
+        // 完成按钮（最右边）
         this.completeButton = Button.builder(
                         Component.literal("完成"),
                         button -> onCompleteButtonClick()
                 )
-                .bounds(this.leftPos + completeButtonX, this.topPos + buttonY, buttonWidth, buttonHeight)
+                .bounds(this.leftPos + completeButtonX, this.topPos + buttonY, completeButtonWidth, buttonHeight)
                 .build();
 
-        this.submitButton.active = true;
-        this.completeButton.active = false;
-        this.addRenderableWidget(this.submitButton);
+        // 设置按钮初始状态
+        this.putButton.active = true;
+        this.completeButton.active = false;  // 初始不可点击，任务完成后才可点击
+
+        // 添加所有按钮到GUI
+        this.addRenderableWidget(this.takeButton);
+        this.addRenderableWidget(this.putButton);
         this.addRenderableWidget(this.completeButton);
     }
 
     private void onCompleteButtonClick() {
         KuaidiXiangBlockEntity blockEntity = menu.getBlockEntity();
-        if (blockEntity != null && minecraft != null && minecraft.gameMode != null) {
-            ItemStack slotStack = blockEntity.getItem(0);
-            int currentCount = slotStack.isEmpty() ? 0 : slotStack.getCount();
-            int requiredCount = menu.getRequiredCount();
-
-            if (currentCount >= requiredCount && requiredCount > 0) {
-                EndfieldStoreMod.LOGGER.info("【调试】完成按钮被点击，任务完成！");
-                // 发送破坏方块的数据包到服务端
-                minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0);
-                this.onClose();
-            }
+        if (blockEntity != null && minecraft != null && minecraft.gameMode != null && completeButton.active) {
+            EndfieldStoreMod.LOGGER.info("【调试】完成按钮被点击！");
+            // 发送破坏方块的数据包到服务端 (id = 0)
+            minecraft.gameMode.handleInventoryButtonClick(menu.containerId, 0);
+            this.onClose();
         }
     }
 
     @Override
     public void containerTick() {
         super.containerTick();
-        // 检查物品框中的物品数量是否达到要求
+        // 定期刷新当前数量，确保显示最新进度
+        menu.refreshCurrentCount();
+
         KuaidiXiangBlockEntity blockEntity = menu.getBlockEntity();
         if (blockEntity != null) {
-            ItemStack slotStack = blockEntity.getItem(0);
-            int currentCount = slotStack.isEmpty() ? 0 : slotStack.getCount();
+            int currentCount = menu.getCurrentCount();
             int requiredCount = menu.getRequiredCount();
 
-            // 只有当物品数量 >= 需要数量时，完成按钮才可点击
-            this.completeButton.active = currentCount >= requiredCount && requiredCount > 0;
+            // 完成按钮：只有任务完成时才可点击
+            this.completeButton.active = blockEntity.isCompleted();
+
+            // 取出按钮：只有当前数量 > 0 时才可点击
+            this.takeButton.active = currentCount > 0;
         } else {
             this.completeButton.active = false;
+            this.takeButton.active = false;
         }
     }
 
@@ -223,26 +264,40 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         }
     }
 
+    /**
+     * 根据当前进度获取颜色
+     * @param currentCount 当前已放入数量
+     * @param requiredCount 需求数量
+     * @return 颜色值 (0xRRGGBB)
+     */
     private int getProgressColor(int currentCount, int requiredCount) {
         if (requiredCount <= 0) {
-            return 0xFFFFFF;
+            return 0xFFFFFF; // 白色
         }
         if (currentCount >= requiredCount) {
-            return 0xFF55FF55;
+            return 0xFF55FF55; // 亮绿色 - 已完成
         }
         double ratio = (double) currentCount / requiredCount;
-        if (ratio > 0.5) {
-            return 0xFFFFFF55;
-        } else if (ratio > 0.25) {
-            return 0xFF55AAFF;
+        if (ratio >= 0.75) {
+            return 0xFF55FF55; // 绿色 - 进度良好
+        } else if (ratio >= 0.5) {
+            return 0xFFAAFF55; // 黄绿色
+        } else if (ratio >= 0.25) {
+            return 0xFFFFFF55; // 黄色 - 进度中等
+        } else if (ratio > 0) {
+            return 0xFFFFAA55; // 橙色 - 进度较慢
         } else {
-            return 0xFFFF5555;
+            return 0xFFFF5555; // 红色 - 未开始
         }
     }
 
+    /**
+     * 渲染任务物品图标和进度文字（居中显示）
+     */
     private void renderTaskItemIcon(GuiGraphics guiGraphics, int guiLeft, int guiTop) {
         String itemId = menu.getItemId();
         int requiredCount = menu.getRequiredCount();
+        int currentCount = menu.getCurrentCount();  // 从 menu 获取当前已放入数量
 
         if (itemId == null || itemId.isEmpty()) return;
         if (requiredCount <= 0) return;
@@ -253,32 +308,36 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
         Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemResource);
         if (item == null) return;
 
-        ItemStack itemStack = new ItemStack(item, requiredCount);
+        // 创建物品堆叠用于渲染图标
+        ItemStack itemStack = new ItemStack(item, Math.min(requiredCount, 64));
 
-        int slotX = 62;
-        int slotY = 43;
+        // 计算居中位置
+        // 图标大小 16x16，文字宽度需要计算
+        String countText = currentCount + "/" + requiredCount;
+        int textWidth = this.font.width(countText);
 
-        int iconX = guiLeft + slotX;
-        int iconY = guiTop + slotY;
+        // 总宽度 = 图标宽度(16) + 间距(4) + 文字宽度
+        int totalWidth = 16 + 4 + textWidth;
 
-        guiGraphics.renderItem(itemStack, iconX, iconY);
+        // 图标 X 坐标（相对于 GUI 左上角）
+        int iconRelativeX = (BACKGROUND_WIDTH - totalWidth) / 2;
+        // 图标 Y 坐标
+        int iconY = 43;
 
-        int textOffsetX = 18;
-        int textOffsetY = 4;
+        int iconX = guiLeft + iconRelativeX;
+        int actualIconY = guiTop + iconY;
 
-        KuaidiXiangBlockEntity blockEntity = menu.getBlockEntity();
-        int currentCount = 0;
-        if (blockEntity != null) {
-            ItemStack slotStack = blockEntity.getItem(0);
-            currentCount = slotStack.isEmpty() ? 0 : slotStack.getCount();
-        }
+        // 渲染物品图标
+        guiGraphics.renderItem(itemStack, iconX, actualIconY);
 
+        // 文字 X 坐标（图标右侧）
+        int textX = iconX + 16 + 4;
+        int textY = actualIconY + (16 - this.font.lineHeight) / 2 + 1; // 垂直居中对齐
+
+        // 根据进度获取颜色
         int textColor = getProgressColor(currentCount, requiredCount);
 
-        String countText = String.valueOf(requiredCount);
-        int textX = iconX + textOffsetX;
-        int textY = iconY + textOffsetY;
-
+        // 渲染文字
         guiGraphics.drawString(this.font, countText, textX, textY, textColor, true);
     }
 }

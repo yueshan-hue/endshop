@@ -52,10 +52,10 @@ public class KuaidiXiangBlock extends BaseEntityBlock {
                     return InteractionResult.FAIL;
                 }
 
-                // 使用带数据的方式打开菜单，传入 BlockPos
+                // 修改这里：只传入 playerInventory 和 blockEntity，不再传入 Container
                 ((ServerPlayer) player).openMenu(
                         new SimpleMenuProvider(
-                                (id, inv, p) -> new KuaiDiXiangMenu(id, inv, entity, entity),
+                                (id, inv, p) -> new KuaiDiXiangMenu(id, inv, entity),
                                 Component.literal("快递箱")
                         ),
                         buf -> buf.writeBlockPos(pos)

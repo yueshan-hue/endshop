@@ -340,14 +340,12 @@ public class WarehouseGUI extends Screen {
             return taskData.isCompleted();
         }
 
-        // 检查当前玩家是否有任何已转交但未被接取的委托
         boolean hasOwnTransferredUnaccepted() {
             if (parentGUI.playerUUID == null) return false;
 
             String region = (parentGUI.guiType == REGION_WULING) ? "武陵" : "四号谷地";
             List<TransferredRecord> records = PlayerTaskDataManager.getTransferredRecords(region);
             for (TransferredRecord record : records) {
-                // 是自己转交的，并且未被接取，并且未被完成
                 if (record.getPlayerId().equals(parentGUI.playerUUID) &&
                         !record.isAccepted() &&
                         !record.isCompleted()) {
@@ -403,7 +401,6 @@ public class WarehouseGUI extends Screen {
             }
         }
 
-        // 判断物品行是否可以被点击（接取或转交）
         boolean canClickItemLine(String category, boolean isAccepted, boolean isTransferred) {
             if (isTaskFullyCompleted()) {
                 return false;
@@ -413,19 +410,16 @@ public class WarehouseGUI extends Screen {
                 return false;
             }
 
-            // 检查是否有自己转交但未被接取的委托
             boolean hasOwnUnacceptedTransferred = hasOwnTransferredUnaccepted();
 
             if (isTransferredBox) {
                 if (isAccepted && !isTransferred) {
-                    // 如果自己有未接取的转交委托，则不能接取别人的
                     if (hasOwnUnacceptedTransferred) {
                         return false;
                     }
                     return true;
                 }
                 if (!isAccepted && !isTransferred) {
-                    // 如果自己有未接取的转交委托，则不能接取别人的
                     if (hasOwnUnacceptedTransferred) {
                         return false;
                     }
@@ -435,9 +429,7 @@ public class WarehouseGUI extends Screen {
                 return false;
             }
 
-            // 普通任务
             if (isAccepted && !isTransferred) {
-                // 如果自己有未接取的转交委托，则不能转交
                 if (hasOwnUnacceptedTransferred) {
                     return false;
                 }
@@ -448,7 +440,6 @@ public class WarehouseGUI extends Screen {
             }
 
             if (!isAccepted && !isTransferred) {
-                // 如果自己有未接取的转交委托，则不能接取
                 if (hasOwnUnacceptedTransferred) {
                     return false;
                 }
@@ -511,6 +502,7 @@ public class WarehouseGUI extends Screen {
     private static class TransferredTaskData {
         String title;
         int reward;
+        String taskId;
         TaskCategory resources;
         TaskCategory food;
         TaskCategory tools;
@@ -522,10 +514,11 @@ public class WarehouseGUI extends Screen {
         String acceptedBy;
         boolean isCompleted;
 
-        TransferredTaskData(String title, int reward, TaskCategory resources, TaskCategory food, TaskCategory tools,
+        TransferredTaskData(String title, int reward, String taskId, TaskCategory resources, TaskCategory food, TaskCategory tools,
                             String sender, String recipient, long acceptedTime, int taskIndex, String transferredCategory, String acceptedBy, boolean isCompleted) {
             this.title = title;
             this.reward = reward;
+            this.taskId = taskId;
             this.resources = resources;
             this.food = food;
             this.tools = tools;
@@ -602,23 +595,19 @@ public class WarehouseGUI extends Screen {
         return remaining > 0 ? remaining : 0;
     }
 
-    /**
-     * 根据剩余时间占比获取倒计时颜色
-     * 绿色: >75%, 蓝色: >50%, 黄色: >25%, 红色: ≤25%
-     */
     private int getCountdownColor(long remainingTicks) {
         if (remainingTicks <= 0) {
-            return 0xFFFF5555; // 红色（已超时）
+            return 0xFFFF5555;
         }
         double ratio = (double) remainingTicks / TICKS_PER_DAY;
         if (ratio > 0.75) {
-            return 0xFF55FF55; // 绿色
+            return 0xFF55FF55;
         } else if (ratio > 0.5) {
-            return 0xFF55AAFF; // 蓝色
+            return 0xFF55AAFF;
         } else if (ratio > 0.25) {
-            return 0xFFFFFF55; // 黄色
+            return 0xFFFFFF55;
         } else {
-            return 0xFFFF5555; // 红色
+            return 0xFFFF5555;
         }
     }
 
@@ -769,7 +758,7 @@ public class WarehouseGUI extends Screen {
                     boolean isTaskCompleted = task.isCompleted();
 
                     transferredTask = new TransferredTaskData(
-                            title, task.getReward(),
+                            title, task.getReward(), task.getTaskId(),
                             resources, food, tools,
                             task.getSender(), task.getRecipient(),
                             acceptedTime, i, transferredCategory,
@@ -1533,7 +1522,12 @@ public class WarehouseGUI extends Screen {
         int rewardY = titleY + TITLE_HEIGHT;
         guiGraphics.drawString(this.font, rewardText, rewardX, rewardY, 0xFFFFAA00, false);
 
-        int startY = rewardY + REWARD_HEIGHT + 5;
+        // 显示委托ID
+        String taskIdText = "-委托ID：" + box.getTaskId();
+        int taskIdY = rewardY + REWARD_HEIGHT;
+        guiGraphics.drawString(this.font, taskIdText, rewardX, taskIdY, 0x88AAFF, false);
+
+        int startY = taskIdY + REWARD_HEIGHT + 5;
 
         if (box.isTransferredBox) {
             renderTransferredBoxContent(guiGraphics, box, startY, mouseX, mouseY);
@@ -1679,7 +1673,6 @@ public class WarehouseGUI extends Screen {
         guiGraphics.drawString(this.font, recipientText, box.x + 5, recipientY, 0x666666, false);
     }
 
-    // 修复：无法点击的物品行不显示悬停高亮
     private void renderItemLineWithIcon(GuiGraphics guiGraphics, CargoBox box, int y, String category,
                                         String itemId, String categoryName, int count,
                                         boolean isAccepted, boolean isTransferred, int mouseX, int mouseY) {
@@ -1688,7 +1681,6 @@ public class WarehouseGUI extends Screen {
         int lineX2 = box.x + box.width - 5;
         int lineY2 = y + ITEM_ICON_SIZE;
 
-        // 使用统一的 canClick 逻辑判断是否可点击
         boolean canActuallyClick = box.canClickItemLine(category, isAccepted, isTransferred);
 
         boolean isAcceptable = false;
@@ -1702,7 +1694,6 @@ public class WarehouseGUI extends Screen {
             }
         }
 
-        // 只有可点击时才显示悬停高亮
         boolean isHovered = !isConfirming && canActuallyClick &&
                 mouseX >= lineX1 && mouseX < lineX2 && mouseY >= lineY1 && mouseY < lineY2;
 
@@ -1774,7 +1765,6 @@ public class WarehouseGUI extends Screen {
         boolean hasAcceptedInRegion = box.hasAnyAcceptedInRegion();
         boolean canActuallyClick = !hasAcceptedInRegion && !box.hasThisTaskAccepted() && !box.isTaskFullyCompleted();
 
-        // 检查是否有自己转交但未被接取的委托
         boolean hasOwnUnacceptedTransferred = box.hasOwnTransferredUnaccepted();
         if (hasOwnUnacceptedTransferred) {
             canActuallyClick = false;
@@ -1802,13 +1792,11 @@ public class WarehouseGUI extends Screen {
 
         boolean canAccept = !box.isAccepted && !box.isCompleted;
 
-        // 检查是否已经有接取的委托（包括普通任务和转交委托）
         boolean hasAcceptedInRegion = box.hasAnyAcceptedInRegion();
         if (hasAcceptedInRegion) {
             canAccept = false;
         }
 
-        // 检查是否有自己转交但未被接取的委托
         boolean hasOwnUnacceptedTransferred = box.hasOwnTransferredUnaccepted();
         if (hasOwnUnacceptedTransferred) {
             canAccept = false;
@@ -1922,7 +1910,12 @@ public class WarehouseGUI extends Screen {
         int rewardY = titleY + TITLE_HEIGHT;
         guiGraphics.drawString(this.font, rewardText, x + 5, rewardY, 0xFFFFAA00, false);
 
-        int startY = rewardY + REWARD_HEIGHT + 5;
+        // 显示委托ID
+        String taskIdText = "-委托ID：" + task.taskId;
+        int taskIdY = rewardY + REWARD_HEIGHT;
+        guiGraphics.drawString(this.font, taskIdText, x + 5, taskIdY, 0x88AAFF, false);
+
+        int startY = taskIdY + REWARD_HEIGHT + 5;
 
         int resourceY = startY;
         if (task.resources != null) {

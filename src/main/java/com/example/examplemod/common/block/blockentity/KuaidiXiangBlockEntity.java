@@ -3,14 +3,11 @@ package com.example.examplemod.common.blockentity;
 import com.example.examplemod.common.block.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.Container;
-import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -20,9 +17,9 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
-public class KuaidiXiangBlockEntity extends BlockEntity implements Container {
+public class KuaidiXiangBlockEntity extends BlockEntity {
 
-    private NonNullList<ItemStack> items = NonNullList.withSize(1, ItemStack.EMPTY);
+    // 任务数据
     private String taskId = "";
     private String category = "";
     private String itemId = "";
@@ -33,71 +30,105 @@ public class KuaidiXiangBlockEntity extends BlockEntity implements Container {
     private String sender = "";
     private String recipient = "";
     private String region = "";
-    private long acceptedTime = 0;  // 接取委托的时间戳
+    private long acceptedTime = 0;
+
+    // 当前已提交的物品数量（通过放入按钮增加）- 只存储数量，不存储实物物品
+    private int currentCount = 0;
 
     public KuaidiXiangBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlocks.KUAIDI_XIANG_ENTITY.get(), pos, state);
     }
 
-    @Override
-    public int getContainerSize() {
-        return items.size();
-    }
+    // ========== 物品操作相关方法 ==========
 
-    @Override
-    public boolean isEmpty() {
-        for (ItemStack itemStack : items) {
-            if (!itemStack.isEmpty()) {
-                return false;
+    /**
+     * 放入物品：检测背包中所有该物品，全部放入直到放满
+     * @param player 玩家
+     * @return 实际放入的数量
+     */
+    public int putItem(Player player) {
+        if (itemId == null || itemId.isEmpty()) return 0;
+
+        // 检查任务是否已完成（不能再放入）
+        if (isCompleted()) return 0;
+
+        ResourceLocation itemResource = ResourceLocation.tryParse(itemId);
+        if (itemResource == null) return 0;
+
+        Item requiredItem = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemResource);
+        if (requiredItem == null) return 0;
+
+        // 计算还能放入多少
+        int maxCanPut = requiredCount - currentCount;
+        if (maxCanPut <= 0) return 0;
+
+        int totalRemoved = 0;
+
+        // 遍历玩家背包所有格子，收集所需物品
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (!stack.isEmpty() && stack.getItem() == requiredItem) {
+                // 还能放入的数量
+                int remainingCanPut = maxCanPut - totalRemoved;
+                if (remainingCanPut <= 0) break;
+
+                int takeAmount = Math.min(stack.getCount(), remainingCanPut);
+                stack.shrink(takeAmount);
+                totalRemoved += takeAmount;
             }
         }
-        return true;
-    }
 
-    @Override
-    public ItemStack getItem(int slot) {
-        return items.get(slot);
-    }
-
-    @Override
-    public ItemStack removeItem(int slot, int amount) {
-        ItemStack stack = ContainerHelper.removeItem(items, slot, amount);
-        if (!stack.isEmpty()) {
+        if (totalRemoved > 0) {
+            currentCount += totalRemoved;
             setChanged();
             syncToClient();
         }
-        return stack;
+
+        return totalRemoved;
     }
 
-    @Override
-    public ItemStack removeItemNoUpdate(int slot) {
-        ItemStack stack = items.get(slot);
-        items.set(slot, ItemStack.EMPTY);
-        setChanged();
-        syncToClient();
-        return stack;
-    }
+    /**
+     * 取出物品：每次最多取出64个
+     * @param player 玩家
+     * @return 实际取出的数量
+     */
+    public int takeItem(Player player) {
+        if (currentCount <= 0) return 0;
 
-    @Override
-    public void setItem(int slot, ItemStack stack) {
-        items.set(slot, stack);
-        if (stack.getCount() > getMaxStackSize()) {
-            stack.setCount(getMaxStackSize());
+        // 每次最多取出64个
+        int amountToTake = Math.min(64, currentCount);
+
+        if (itemId == null || itemId.isEmpty()) return 0;
+
+        ResourceLocation itemResource = ResourceLocation.tryParse(itemId);
+        if (itemResource == null) return 0;
+
+        Item requiredItem = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemResource);
+        if (requiredItem == null) return 0;
+
+        // 创建要给予的物品（每次最多一组）
+        int actualTake = Math.min(amountToTake, 64);
+        ItemStack giveStack = new ItemStack(requiredItem, actualTake);
+
+        // 尝试放入玩家背包，如果背包满了则无法取出
+        if (player.getInventory().add(giveStack)) {
+            currentCount -= actualTake;
+            setChanged();
+            syncToClient();
+            return actualTake;
         }
-        setChanged();
-        syncToClient();
+
+        return 0; // 背包空间不足
     }
 
-    @Override
-    public boolean stillValid(Player player) {
-        return Container.stillValidBlockEntity(this, player);
+    // 检查任务是否完成（物品数量达到要求）
+    public boolean isCompleted() {
+        return currentCount >= requiredCount && requiredCount > 0;
     }
 
-    @Override
-    public void clearContent() {
-        items.clear();
-        setChanged();
-        syncToClient();
+    // 获取当前已提交数量
+    public int getCurrentCount() {
+        return currentCount;
     }
 
     // 原有的 setTaskData 方法（兼容旧调用）
@@ -123,6 +154,7 @@ public class KuaidiXiangBlockEntity extends BlockEntity implements Container {
         this.recipient = recipient;
         this.region = region;
         this.acceptedTime = acceptedTime;
+        this.currentCount = 0;  // 重置当前数量
         setChanged();
         syncToClient();
     }
@@ -154,6 +186,7 @@ public class KuaidiXiangBlockEntity extends BlockEntity implements Container {
         loadAdditional(tag, registries);
     }
 
+    // Getter 方法
     public String getTaskId() { return taskId; }
     public String getCategory() { return category; }
     public String getItemId() { return itemId; }
@@ -166,25 +199,9 @@ public class KuaidiXiangBlockEntity extends BlockEntity implements Container {
     public String getRegion() { return region; }
     public long getAcceptedTime() { return acceptedTime; }
 
-    public boolean isCompleted() {
-        if (getItem(0).isEmpty()) return false;
-        ItemStack stack = getItem(0);
-        if (itemId != null && !itemId.isEmpty()) {
-            ResourceLocation itemResource = ResourceLocation.tryParse(itemId);
-            if (itemResource != null) {
-                Item expectedItem = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemResource);
-                if (expectedItem != null && stack.getItem() == expectedItem && stack.getCount() >= requiredCount) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
-        ContainerHelper.saveAllItems(tag, items, registries);
         tag.putString("TaskId", taskId);
         tag.putString("Category", category);
         tag.putString("ItemId", itemId);
@@ -198,12 +215,13 @@ public class KuaidiXiangBlockEntity extends BlockEntity implements Container {
         tag.putString("Recipient", recipient);
         tag.putString("Region", region);
         tag.putLong("AcceptedTime", acceptedTime);
+        // 只保存数量，不保存实物物品
+        tag.putInt("CurrentCount", currentCount);
     }
 
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
-        ContainerHelper.loadAllItems(tag, items, registries);
         taskId = tag.getString("TaskId");
         category = tag.getString("Category");
         itemId = tag.getString("ItemId");
@@ -217,6 +235,8 @@ public class KuaidiXiangBlockEntity extends BlockEntity implements Container {
         recipient = tag.getString("Recipient");
         region = tag.getString("Region");
         acceptedTime = tag.getLong("AcceptedTime");
+        // 加载数量
+        currentCount = tag.getInt("CurrentCount");
     }
 
     @Override
