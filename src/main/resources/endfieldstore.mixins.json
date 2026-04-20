@@ -6,6 +6,8 @@
   "mixins": [
     "ProtocolAnchorCoreBlockEntityMixin"
   ],
-  "client": [],
+  "client": [
+    "ItemStackMixin"
+  ],
   "server": []
 }

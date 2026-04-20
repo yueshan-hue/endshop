@@ -51,9 +51,11 @@ public class ModItems {
     // 快递
     public static final DeferredItem<Item> KUAIDI = ITEMS.register("kuaidi",
             () -> new SpecialUndroppableItem(new Item.Properties()
-                    .stacksTo(1) // 只能堆叠1个
-                    .fireResistant() // 防火
-            ));
+                    .stacksTo(1)           // 只能堆叠1个
+                    .fireResistant()       // 防火
+                    .durability(301)       // 设置最大耐久300，保证耐久条显示
+            )
+    );
 
     // 油
     public static final DeferredItem<Item> YOU = ITEMS.register("you",
