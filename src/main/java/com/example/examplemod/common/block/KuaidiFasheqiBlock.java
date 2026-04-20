@@ -178,6 +178,17 @@ public class KuaidiFasheqiBlock extends BaseEntityBlock {
         }
 
         ItemStack heldItem = player.getItemInHand(InteractionHand.MAIN_HAND);
+
+        // 检查是否手持快递物品
+        boolean isHoldingKuaidi = !heldItem.isEmpty() && heldItem.getItem() == ModItems.KUAIDI.get();
+
+        if (isHoldingKuaidi) {
+            // TODO: 快递物品右键交互功能（待实现）
+            player.displayClientMessage(Component.literal("§e📦 快递物品已放入发射器（功能开发中）"), true);
+            return InteractionResult.SUCCESS;
+        }
+
+        // 检查是否手持电池
         boolean isHoldingBattery = !heldItem.isEmpty() && heldItem.getItem() == ModItems.DIANCHI.get();
 
         if (isHoldingBattery) {
