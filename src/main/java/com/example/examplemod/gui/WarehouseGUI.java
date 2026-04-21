@@ -265,6 +265,8 @@ public class WarehouseGUI extends Screen {
 
         int getBoxStatus() {
             if (isTransferredBox) {
+                // 失败和完成同时为 true 时优先显示失败状态（深红色）
+                if (isFailed && isCompleted) return 5;  // 新增状态码 5 表示同时为 true
                 if (isFailed) return 4;
                 if (isCompleted) return 3;
                 if (isAccepted) return 1;
@@ -1539,7 +1541,9 @@ public class WarehouseGUI extends Screen {
 
         int borderColor;
         if (box.isTransferredBox) {
-            if (box.isFailed) {
+            if (box.isFailed && box.isCompleted) {
+                borderColor = 0xFF8B0000;  // 深红色
+            } else if (box.isFailed) {
                 borderColor = 0xFFAA0000;
             } else if (box.isCompleted) {
                 borderColor = 0xFFFF5555;
