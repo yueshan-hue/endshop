@@ -112,6 +112,7 @@ public class WarehouseGUI extends Screen {
         TransferredRecord transferredRecord;
         boolean isAccepted;
         boolean isCompleted;
+        boolean isFailed;
 
         CargoBox(String title, int taskIndex, int x, int y, int width, int height, WarehouseGUI parent) {
             this.title = title;
@@ -127,6 +128,7 @@ public class WarehouseGUI extends Screen {
             this.transferredRecord = null;
             this.isAccepted = false;
             this.isCompleted = false;
+            this.isFailed = false;
         }
 
         CargoBox(String title, TransferredRecord record, int x, int y, int width, int height, WarehouseGUI parent) {
@@ -143,6 +145,7 @@ public class WarehouseGUI extends Screen {
             this.transferredRecord = record;
             this.isAccepted = record.isAccepted();
             this.isCompleted = record.isCompleted();
+            this.isFailed = record.isFailed();
         }
 
         void setTaskData(Task task) {
@@ -150,13 +153,19 @@ public class WarehouseGUI extends Screen {
             if (task != null) {
                 this.isCompleted = task.isCompleted();
                 boolean hasAccepted = false;
+                boolean hasFailed = false;
                 for (TaskCategory cat : task.getCategories()) {
-                    if (cat != null && cat.isAccepted() && !cat.isTransferred()) {
-                        hasAccepted = true;
-                        break;
+                    if (cat != null) {
+                        if (cat.isAccepted() && !cat.isTransferred()) {
+                            hasAccepted = true;
+                        }
+                        if (cat.isFailed()) {
+                            hasFailed = true;
+                        }
                     }
                 }
                 this.isAccepted = hasAccepted;
+                this.isFailed = hasFailed;
             }
         }
 
@@ -243,18 +252,25 @@ public class WarehouseGUI extends Screen {
                 taskData.checkAndUpdateCompletion();
                 this.isCompleted = taskData.isCompleted();
                 boolean hasAccepted = false;
+                boolean hasFailed = false;
                 for (TaskCategory cat : taskData.getCategories()) {
-                    if (cat != null && cat.isAccepted() && !cat.isTransferred()) {
-                        hasAccepted = true;
-                        break;
+                    if (cat != null) {
+                        if (cat.isAccepted() && !cat.isTransferred()) {
+                            hasAccepted = true;
+                        }
+                        if (cat.isFailed()) {
+                            hasFailed = true;
+                        }
                     }
                 }
                 this.isAccepted = hasAccepted;
+                this.isFailed = hasFailed;
             }
         }
 
         int getBoxStatus() {
             if (isTransferredBox) {
+                if (isFailed) return 4;
                 if (isCompleted) return 3;
                 if (isAccepted) return 1;
                 return 2;
@@ -263,10 +279,14 @@ public class WarehouseGUI extends Screen {
 
             if (taskData.isCompleted()) return 3;
 
+            boolean hasFailed = false;
             boolean hasAccepted = false;
             boolean hasTransferred = false;
             for (TaskCategory category : taskData.getCategories()) {
                 if (category != null) {
+                    if (category.isFailed()) {
+                        hasFailed = true;
+                    }
                     if (category.isAccepted() && !category.isTransferred()) {
                         hasAccepted = true;
                     }
@@ -275,6 +295,7 @@ public class WarehouseGUI extends Screen {
                     }
                 }
             }
+            if (hasFailed) return 4;
             if (hasAccepted) return 1;
             if (hasTransferred) return 2;
             return 0;
@@ -287,7 +308,7 @@ public class WarehouseGUI extends Screen {
             if (taskData == null) return -1;
             long earliestAcceptedTime = -1;
             for (TaskCategory category : taskData.getCategories()) {
-                if (category != null && category.isAccepted()) {
+                if (category != null && category.isAccepted() && !category.isFailed()) {
                     long time = category.getLastUpdateTime();
                     if (time > 0 && (earliestAcceptedTime == -1 || time < earliestAcceptedTime)) {
                         earliestAcceptedTime = time;
@@ -300,7 +321,7 @@ public class WarehouseGUI extends Screen {
         long getCategoryAcceptedTime(String categoryName) {
             if (taskData == null) return -1;
             TaskCategory category = taskData.getCategory(categoryName);
-            if (category != null && category.isAccepted()) {
+            if (category != null && category.isAccepted() && !category.isFailed()) {
                 return category.getLastUpdateTime();
             }
             return -1;
@@ -312,7 +333,7 @@ public class WarehouseGUI extends Screen {
             }
             if (taskData == null) return false;
             for (TaskCategory category : taskData.getCategories()) {
-                if (category != null && category.isAccepted() && !category.isTransferred()) {
+                if (category != null && category.isAccepted() && !category.isTransferred() && !category.isFailed()) {
                     return true;
                 }
             }
@@ -325,7 +346,7 @@ public class WarehouseGUI extends Screen {
             }
             if (taskData == null) return false;
             for (TaskCategory category : taskData.getCategories()) {
-                if (category != null && category.isTransferred()) {
+                if (category != null && category.isTransferred() && !category.isFailed()) {
                     return true;
                 }
             }
@@ -340,6 +361,19 @@ public class WarehouseGUI extends Screen {
             return taskData.isCompleted();
         }
 
+        boolean hasAnyFailed() {
+            if (isTransferredBox) {
+                return isFailed;
+            }
+            if (taskData == null) return false;
+            for (TaskCategory category : taskData.getCategories()) {
+                if (category != null && category.isFailed()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         boolean hasOwnTransferredUnaccepted() {
             if (parentGUI.playerUUID == null) return false;
 
@@ -348,7 +382,8 @@ public class WarehouseGUI extends Screen {
             for (TransferredRecord record : records) {
                 if (record.getPlayerId().equals(parentGUI.playerUUID) &&
                         !record.isAccepted() &&
-                        !record.isCompleted()) {
+                        !record.isCompleted() &&
+                        !record.isFailed()) {
                     return true;
                 }
             }
@@ -365,7 +400,7 @@ public class WarehouseGUI extends Screen {
                     Task task = tasks.get(startIndex + i);
                     if (task != null && !task.isCompleted()) {
                         for (TaskCategory category : task.getCategories()) {
-                            if (category != null && category.isAccepted() && !category.isTransferred()) {
+                            if (category != null && category.isAccepted() && !category.isTransferred() && !category.isFailed()) {
                                 return true;
                             }
                         }
@@ -376,7 +411,7 @@ public class WarehouseGUI extends Screen {
             String region = (parentGUI.guiType == REGION_WULING) ? "武陵" : "四号谷地";
             List<TransferredRecord> records = PlayerTaskDataManager.getTransferredRecords(region);
             for (TransferredRecord record : records) {
-                if (record.isAccepted() && !record.isCompleted()) {
+                if (record.isAccepted() && !record.isCompleted() && !record.isFailed()) {
                     UUID acceptedByUUID = record.getAcceptedByUUID();
                     if (acceptedByUUID != null && acceptedByUUID.equals(parentGUI.playerUUID)) {
                         return true;
@@ -391,18 +426,28 @@ public class WarehouseGUI extends Screen {
             if (taskData != null) {
                 this.isCompleted = taskData.isCompleted();
                 boolean hasAccepted = false;
+                boolean hasFailed = false;
                 for (TaskCategory cat : taskData.getCategories()) {
-                    if (cat != null && cat.isAccepted() && !cat.isTransferred()) {
-                        hasAccepted = true;
-                        break;
+                    if (cat != null) {
+                        if (cat.isAccepted() && !cat.isTransferred()) {
+                            hasAccepted = true;
+                        }
+                        if (cat.isFailed()) {
+                            hasFailed = true;
+                        }
                     }
                 }
                 this.isAccepted = hasAccepted;
+                this.isFailed = hasFailed;
             }
         }
 
         boolean canClickItemLine(String category, boolean isAccepted, boolean isTransferred) {
             if (isTaskFullyCompleted()) {
+                return false;
+            }
+
+            if (hasAnyFailed()) {
                 return false;
             }
 
@@ -655,6 +700,7 @@ public class WarehouseGUI extends Screen {
                         hash += category.getItemId().hashCode();
                         hash += category.isAccepted() ? 1 : 0;
                         hash += category.isTransferred() ? 2 : 0;
+                        hash += category.isFailed() ? 4 : 0;
                         hash += category.getLastUpdateTime();
                     }
                 }
@@ -698,7 +744,7 @@ public class WarehouseGUI extends Screen {
                 Task task = tasks.get(startIndex + i);
                 if (task != null) {
                     for (TaskCategory category : task.getCategories()) {
-                        if (category != null && category.isAccepted() && !category.isTransferred()) {
+                        if (category != null && category.isAccepted() && !category.isTransferred() && !category.isFailed()) {
                             hasAnyAcceptedTask = true;
                             break;
                         }
@@ -746,11 +792,11 @@ public class WarehouseGUI extends Screen {
                     }
 
                     if (acceptedTime <= 0) {
-                        if (resources != null && resources.isAccepted() && resources.getLastUpdateTime() > 0) {
+                        if (resources != null && resources.isAccepted() && resources.getLastUpdateTime() > 0 && !resources.isFailed()) {
                             acceptedTime = resources.getLastUpdateTime();
-                        } else if (food != null && food.isAccepted() && food.getLastUpdateTime() > 0) {
+                        } else if (food != null && food.isAccepted() && food.getLastUpdateTime() > 0 && !food.isFailed()) {
                             acceptedTime = food.getLastUpdateTime();
-                        } else if (tools != null && tools.isAccepted() && tools.getLastUpdateTime() > 0) {
+                        } else if (tools != null && tools.isAccepted() && tools.getLastUpdateTime() > 0 && !tools.isFailed()) {
                             acceptedTime = tools.getLastUpdateTime();
                         }
                     }
@@ -791,9 +837,9 @@ public class WarehouseGUI extends Screen {
                     continue;
                 }
 
-                if (!record.isAccepted() && !record.isCompleted()) {
+                if (!record.isAccepted() && !record.isCompleted() && !record.isFailed()) {
                     addTransferredBox(record);
-                } else if (record.isAccepted() && !record.isCompleted()) {
+                } else if (record.isAccepted() && !record.isCompleted() && !record.isFailed()) {
                     UUID acceptedByUUID = record.getAcceptedByUUID();
                     if (acceptedByUUID != null && acceptedByUUID.equals(playerUUID)) {
                         addTransferredBox(record);
@@ -822,6 +868,9 @@ public class WarehouseGUI extends Screen {
         }
         if (record.isAccepted()) {
             box.isAccepted = true;
+        }
+        if (record.isFailed()) {
+            box.isFailed = true;
         }
         cargoBoxes.add(box);
     }
@@ -921,7 +970,9 @@ public class WarehouseGUI extends Screen {
                                 continue;
                             }
 
-                            if (oldCategory.isTransferred()) {
+                            if (oldCategory.isFailed()) {
+                                newCategory.setFailed(true);
+                            } else if (oldCategory.isTransferred()) {
                                 newCategory.setTransferred(true);
                                 newCategory.setAccepted(true);
                                 newCategory.setLastUpdateTime(oldCategory.getLastUpdateTime());
@@ -993,6 +1044,7 @@ public class WarehouseGUI extends Screen {
                         hash += category.getItemId().hashCode();
                         hash += category.isAccepted() ? 1 : 0;
                         hash += category.isTransferred() ? 2 : 0;
+                        hash += category.isFailed() ? 4 : 0;
                         hash += category.getLastUpdateTime();
                     }
                 }
@@ -1492,13 +1544,17 @@ public class WarehouseGUI extends Screen {
 
         int borderColor;
         if (box.isTransferredBox) {
-            if (box.isCompleted) {
+            if (box.isFailed) {
+                borderColor = 0xFFAA0000;
+            } else if (box.isCompleted) {
                 borderColor = 0xFFFF5555;
             } else if (box.isAccepted) {
                 borderColor = 0xFFFFAA00;
             } else {
                 borderColor = 0xFF66AAFF;
             }
+        } else if (box.hasAnyFailed()) {
+            borderColor = 0xFFAA0000;
         } else if (isCompleted) {
             borderColor = 0xFFFF5555;
         } else if (boxStatus == 1) {
@@ -1525,7 +1581,7 @@ public class WarehouseGUI extends Screen {
         // 显示委托ID
         String taskIdText = "-委托ID：" + box.getTaskId();
         int taskIdY = rewardY + REWARD_HEIGHT;
-        guiGraphics.drawString(this.font, taskIdText, rewardX, taskIdY, 0x88AAFF, false);
+        guiGraphics.drawString(this.font, taskIdText, box.x + 5, taskIdY, 0x88AAFF);
 
         int startY = taskIdY + REWARD_HEIGHT + 5;
 
@@ -1552,21 +1608,24 @@ public class WarehouseGUI extends Screen {
             int resourceCount = (resources != null) ? resources.getCount() : itemCount;
             boolean resourceAccepted = resources != null && resources.isAccepted();
             boolean resourceTransferred = resources != null && resources.isTransferred();
-            renderItemLineWithIcon(guiGraphics, box, resourceY, "resources", resourceItemId, "资源材料", resourceCount, resourceAccepted, resourceTransferred, mouseX, mouseY);
+            boolean resourceFailed = resources != null && resources.isFailed();
+            renderItemLineWithIcon(guiGraphics, box, resourceY, "resources", resourceItemId, "资源材料", resourceCount, resourceAccepted, resourceTransferred, resourceFailed, mouseX, mouseY);
 
             int foodY = startY + ITEM_LINE_SPACING;
             String foodItemId = (food != null) ? food.getItemId() : "";
             int foodCount = (food != null) ? food.getCount() : itemCount;
             boolean foodAccepted = food != null && food.isAccepted();
             boolean foodTransferred = food != null && food.isTransferred();
-            renderItemLineWithIcon(guiGraphics, box, foodY, "food", foodItemId, "食物药剂", foodCount, foodAccepted, foodTransferred, mouseX, mouseY);
+            boolean foodFailed = food != null && food.isFailed();
+            renderItemLineWithIcon(guiGraphics, box, foodY, "food", foodItemId, "食物药剂", foodCount, foodAccepted, foodTransferred, foodFailed, mouseX, mouseY);
 
             int toolsY = startY + ITEM_LINE_SPACING * 2;
             String toolsItemId = (tools != null) ? tools.getItemId() : "";
             int toolsCount = (tools != null) ? tools.getCount() : itemCount;
             boolean toolsAccepted = tools != null && tools.isAccepted();
             boolean toolsTransferred = tools != null && tools.isTransferred();
-            renderItemLineWithIcon(guiGraphics, box, toolsY, "tools", toolsItemId, "工具装备", toolsCount, toolsAccepted, toolsTransferred, mouseX, mouseY);
+            boolean toolsFailed = tools != null && tools.isFailed();
+            renderItemLineWithIcon(guiGraphics, box, toolsY, "tools", toolsItemId, "工具装备", toolsCount, toolsAccepted, toolsTransferred, toolsFailed, mouseX, mouseY);
         } else {
             int resourceY = startY;
             renderItemLine(guiGraphics, box, resourceY, "resources", "资源材料", itemCount, mouseX, mouseY);
@@ -1675,7 +1734,7 @@ public class WarehouseGUI extends Screen {
 
     private void renderItemLineWithIcon(GuiGraphics guiGraphics, CargoBox box, int y, String category,
                                         String itemId, String categoryName, int count,
-                                        boolean isAccepted, boolean isTransferred, int mouseX, int mouseY) {
+                                        boolean isAccepted, boolean isTransferred, boolean isFailed, int mouseX, int mouseY) {
         int lineX1 = box.x + 5;
         int lineY1 = y;
         int lineX2 = box.x + box.width - 5;
@@ -1686,7 +1745,7 @@ public class WarehouseGUI extends Screen {
         boolean isAcceptable = false;
         boolean isTransferable = false;
 
-        if (canActuallyClick) {
+        if (canActuallyClick && !isFailed) {
             if (isAccepted && !isTransferred) {
                 isTransferable = true;
             } else if (!isAccepted && !isTransferred) {
@@ -1694,7 +1753,7 @@ public class WarehouseGUI extends Screen {
             }
         }
 
-        boolean isHovered = !isConfirming && canActuallyClick &&
+        boolean isHovered = !isConfirming && canActuallyClick && !isFailed &&
                 mouseX >= lineX1 && mouseX < lineX2 && mouseY >= lineY1 && mouseY < lineY2;
 
         boolean isPending = (pendingItemLine != null &&
@@ -1718,6 +1777,8 @@ public class WarehouseGUI extends Screen {
 
         if (highlightColor != 0) {
             guiGraphics.fill(lineX1, lineY1, lineX2, lineY2, highlightColor);
+        } else if (isFailed) {
+            guiGraphics.fill(lineX1, lineY1, lineX2, lineY2, 0x44AA0000);
         } else if (isAccepted && !isTransferred) {
             guiGraphics.fill(lineX1, lineY1, lineX2, lineY2, 0x44FFAA00);
         } else if (isTransferred) {
@@ -1745,7 +1806,9 @@ public class WarehouseGUI extends Screen {
 
         String displayText = categoryName + ": " + count;
         int textColor;
-        if (isAccepted && !isTransferred) {
+        if (isFailed) {
+            textColor = 0xFFAA5555;
+        } else if (isAccepted && !isTransferred) {
             textColor = 0xFFAA5500;
         } else if (isTransferred) {
             textColor = 0xFF66AAFF;
@@ -1763,7 +1826,7 @@ public class WarehouseGUI extends Screen {
         int lineY2 = y + ITEM_ICON_SIZE;
 
         boolean hasAcceptedInRegion = box.hasAnyAcceptedInRegion();
-        boolean canActuallyClick = !hasAcceptedInRegion && !box.hasThisTaskAccepted() && !box.isTaskFullyCompleted();
+        boolean canActuallyClick = !hasAcceptedInRegion && !box.hasThisTaskAccepted() && !box.isTaskFullyCompleted() && !box.hasAnyFailed();
 
         boolean hasOwnUnacceptedTransferred = box.hasOwnTransferredUnaccepted();
         if (hasOwnUnacceptedTransferred) {
@@ -1790,7 +1853,7 @@ public class WarehouseGUI extends Screen {
         int lineX2 = box.x + box.width - 5;
         int lineY2 = y + ITEM_ICON_SIZE;
 
-        boolean canAccept = !box.isAccepted && !box.isCompleted;
+        boolean canAccept = !box.isAccepted && !box.isCompleted && !box.isFailed;
 
         boolean hasAcceptedInRegion = box.hasAnyAcceptedInRegion();
         if (hasAcceptedInRegion) {
@@ -1920,7 +1983,8 @@ public class WarehouseGUI extends Screen {
         int resourceY = startY;
         if (task.resources != null) {
             boolean isTransferredItem = task.transferredCategory != null && task.transferredCategory.equals("resources");
-            renderTransferredItemLine(guiGraphics, task.resources, x, resourceY, width, "资源材料", isTransferredItem);
+            boolean isFailed = task.resources.isFailed();
+            renderTransferredItemLine(guiGraphics, task.resources, x, resourceY, width, "资源材料", isTransferredItem, isFailed);
         } else {
             renderEmptyItemLine(guiGraphics, x, resourceY, width, "资源材料");
         }
@@ -1928,7 +1992,8 @@ public class WarehouseGUI extends Screen {
         int foodY = startY + ITEM_LINE_SPACING;
         if (task.food != null) {
             boolean isTransferredItem = task.transferredCategory != null && task.transferredCategory.equals("food");
-            renderTransferredItemLine(guiGraphics, task.food, x, foodY, width, "食物药剂", isTransferredItem);
+            boolean isFailed = task.food.isFailed();
+            renderTransferredItemLine(guiGraphics, task.food, x, foodY, width, "食物药剂", isTransferredItem, isFailed);
         } else {
             renderEmptyItemLine(guiGraphics, x, foodY, width, "食物药剂");
         }
@@ -1936,7 +2001,8 @@ public class WarehouseGUI extends Screen {
         int toolsY = startY + ITEM_LINE_SPACING * 2;
         if (task.tools != null) {
             boolean isTransferredItem = task.transferredCategory != null && task.transferredCategory.equals("tools");
-            renderTransferredItemLine(guiGraphics, task.tools, x, toolsY, width, "工具装备", isTransferredItem);
+            boolean isFailed = task.tools.isFailed();
+            renderTransferredItemLine(guiGraphics, task.tools, x, toolsY, width, "工具装备", isTransferredItem, isFailed);
         } else {
             renderEmptyItemLine(guiGraphics, x, toolsY, width, "工具装备");
         }
@@ -1978,13 +2044,15 @@ public class WarehouseGUI extends Screen {
         guiGraphics.drawString(this.font, recipientText, x + 5, recipientY, 0x666666, false);
     }
 
-    private void renderTransferredItemLine(GuiGraphics guiGraphics, TaskCategory category, int x, int y, int width, String categoryName, boolean isTransferredItem) {
+    private void renderTransferredItemLine(GuiGraphics guiGraphics, TaskCategory category, int x, int y, int width, String categoryName, boolean isTransferredItem, boolean isFailed) {
         int lineX1 = x + 5;
         int lineY1 = y;
         int lineX2 = x + width - 5;
         int lineY2 = y + ITEM_ICON_SIZE;
 
-        if (isTransferredItem) {
+        if (isFailed) {
+            guiGraphics.fill(lineX1, lineY1, lineX2, lineY2, 0x44AA0000);
+        } else if (isTransferredItem) {
             guiGraphics.fill(lineX1, lineY1, lineX2, lineY2, 0x4466AAFF);
         }
 
@@ -2007,7 +2075,14 @@ public class WarehouseGUI extends Screen {
         }
 
         String displayText = categoryName + ": " + category.getCount();
-        int textColor = isTransferredItem ? 0xFF66AAFF : 0x666666;
+        int textColor;
+        if (isFailed) {
+            textColor = 0xFFAA5555;
+        } else if (isTransferredItem) {
+            textColor = 0xFF66AAFF;
+        } else {
+            textColor = 0x666666;
+        }
         guiGraphics.drawString(this.font, displayText, x + 5 + ITEM_ICON_SIZE + 5, y + 4, textColor, false);
     }
 

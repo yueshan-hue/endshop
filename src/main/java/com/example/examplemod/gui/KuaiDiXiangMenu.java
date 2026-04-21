@@ -80,6 +80,7 @@ public class KuaiDiXiangMenu extends AbstractContainerMenu {
 
                 CompoundTag tag = new CompoundTag();
                 tag.putString("TaskId", blockEntity.getTaskId());
+                tag.putString("ItemId", blockEntity.getItemId());
                 kuaidiStack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
 
                 // 使用 player.getInventory().add() 返回 boolean

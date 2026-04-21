@@ -1,8 +1,13 @@
 package com.example.examplemod.common.item;
 
+import com.example.examplemod.EndfieldStoreMod;
+import com.example.examplemod.data.PlayerTaskDataManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -77,7 +82,7 @@ public class SpecialUndroppableItem extends Item {
         return damage;
     }
 
-    public void customDamage(ItemStack stack, int amount) {
+    public void customDamage(ItemStack stack, int amount, Player player) {
         if (amount <= 0) return;
 
         int currentDamage = super.getDamage(stack);
@@ -94,6 +99,11 @@ public class SpecialUndroppableItem extends Item {
         }
 
         setDamage(stack, newDamage + CUSTOM_DAMAGE_FLAG);
+
+        // 检查是否耐久耗尽
+        if (newDamage >= maxDamage) {
+            onItemBroken(stack, player);
+        }
     }
 
     public int getCurrentHealth(ItemStack stack) {
@@ -106,6 +116,27 @@ public class SpecialUndroppableItem extends Item {
         if (health < 0) health = 0;
         if (health > maxDamage) health = maxDamage;
         return health;
+    }
+
+    /**
+     * 物品耐久耗尽时调用，通知服务端标记任务失败
+     */
+    private void onItemBroken(ItemStack stack, Player player) {
+        if (player == null) return;
+        if (player.level().isClientSide) return; // 只在服务端执行
+
+        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+        if (customData != null && !customData.isEmpty()) {
+            CompoundTag tag = customData.copyTag();
+            String taskId = tag.getString("TaskId");
+            String itemId = tag.getString("ItemId");
+
+            if (taskId != null && !taskId.isEmpty() && player instanceof ServerPlayer serverPlayer) {
+                EndfieldStoreMod.LOGGER.info("【调试】快递物品耐久耗尽，标记失败 - taskId: {}, itemId: {}, player: {}",
+                        taskId, itemId, player.getName().getString());
+                PlayerTaskDataManager.markTaskCategoryFailedByItem(taskId, itemId, serverPlayer);
+            }
+        }
     }
 
     private ChatFormatting getHealthColor(double percent) {
@@ -135,10 +166,10 @@ public class SpecialUndroppableItem extends Item {
             if (stack.getItem() instanceof SpecialUndroppableItem specialItem) {
                 int currentHealth = specialItem.getCurrentHealth(stack);
                 if (currentHealth >= amount) {
-                    specialItem.customDamage(stack, amount);
+                    specialItem.customDamage(stack, amount, player);
                     return;
                 } else if (currentHealth > 0) {
-                    specialItem.customDamage(stack, currentHealth);
+                    specialItem.customDamage(stack, currentHealth, player);
                     return;
                 }
             }
@@ -210,11 +241,24 @@ public class SpecialUndroppableItem extends Item {
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltipComponents, TooltipFlag tooltipFlag) {
         CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
         if (customData != null && !customData.isEmpty()) {
-            String taskId = customData.copyTag().getString("TaskId");
+            CompoundTag tag = customData.copyTag();
+            String taskId = tag.getString("TaskId");
+            String itemId = tag.getString("ItemId");
             if (taskId != null && !taskId.isEmpty()) {
                 tooltipComponents.add(Component.literal("§e委托ID: §f" + taskId));
             } else {
                 tooltipComponents.add(Component.literal("§c委托ID: 未找到").withStyle(ChatFormatting.RED));
+            }
+            if (itemId != null && !itemId.isEmpty()) {
+                // 显示物品名称
+                ResourceLocation itemResource = ResourceLocation.tryParse(itemId);
+                if (itemResource != null) {
+                    Item item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(itemResource);
+                    if (item != null) {
+                        String itemName = new ItemStack(item).getHoverName().getString();
+                        tooltipComponents.add(Component.literal("§e物品: §f" + itemName));
+                    }
+                }
             }
         } else {
             tooltipComponents.add(Component.literal("§c委托ID: 无效").withStyle(ChatFormatting.RED));
