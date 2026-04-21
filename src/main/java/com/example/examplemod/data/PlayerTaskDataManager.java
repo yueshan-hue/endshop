@@ -1171,11 +1171,6 @@ public class PlayerTaskDataManager {
 
         if (failed) {
             taskCategory.setFailed(true);
-            taskCategory.setAccepted(false);
-            taskCategory.setTransferred(false);
-            taskCategory.setCompleted(false);
-            taskCategory.setLastUpdateTime(-1);
-            data.markDirty();
         } else {
             taskCategory.setFailed(false);
             data.markDirty();

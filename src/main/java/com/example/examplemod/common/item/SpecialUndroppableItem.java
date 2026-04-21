@@ -58,11 +58,10 @@ public class SpecialUndroppableItem extends Item {
     public void setDamage(ItemStack stack, int damage) {
         if (damage >= CUSTOM_DAMAGE_FLAG) {
             int actualDamage = damage - CUSTOM_DAMAGE_FLAG;
-            if (actualDamage > stack.getMaxDamage()) {
-                actualDamage = stack.getMaxDamage();
-            }
-            if (actualDamage < 0) {
-                actualDamage = 0;
+            if (actualDamage >= stack.getMaxDamage()) {
+                // 耐久耗尽，销毁物品
+                stack.shrink(1);
+                return;
             }
             super.setDamage(stack, actualDamage);
         } else {
