@@ -1,6 +1,7 @@
 // 文件路径: com/example/examplemod/gui/ConstructionGUI.java
 package com.example.examplemod.gui;
 
+import com.example.examplemod.network.Diaoduquan.DispatchDataRequestPacket;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -10,8 +11,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-
-import com.example.examplemod.network.Diaoduquan.DispatchDataRequestPacket;
 
 import java.util.ArrayList;
 import java.util.List;

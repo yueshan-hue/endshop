@@ -1,32 +1,27 @@
 package com.example.examplemod.gui;
 
+import com.example.examplemod.data.PlayerTaskDataManager;
+import com.example.examplemod.data.PlayerTaskDataManager.PlayerTaskData;
+import com.example.examplemod.data.PlayerTaskDataManager.Task;
+import com.example.examplemod.data.PlayerTaskDataManager.TaskCategory;
+import com.example.examplemod.data.PlayerTaskDataManager.TransferredRecord;
+import com.example.examplemod.network.Diaoduquan.DispatchDataRequestPacket;
+import com.example.examplemod.network.WarehouseGUI.TaskRequestPacket;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
-import net.minecraft.core.registries.BuiltInRegistries;
-
-import com.example.examplemod.data.PlayerTaskDataManager;
-import com.example.examplemod.data.PlayerTaskDataManager.PlayerTaskData;
-import com.example.examplemod.data.PlayerTaskDataManager.Task;
-import com.example.examplemod.data.PlayerTaskDataManager.TaskCategory;
-import com.example.examplemod.data.PlayerTaskDataManager.TransferredRecord;
-import com.example.examplemod.network.WarehouseGUI.TaskRequestPacket;
-import com.example.examplemod.network.Diaoduquan.DispatchDataRequestPacket;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-import java.util.Timer;
-import java.util.TimerTask;
+import java.util.*;
 
 @OnlyIn(Dist.CLIENT)
 public class WarehouseGUI extends Screen {

@@ -1,6 +1,5 @@
 package com.example.examplemod.gui;
 
-import com.besson.endfield.blockEntity.custom.ProtocolAnchorCoreBlockEntity;
 import com.example.examplemod.network.OpenAnchorGUIPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
