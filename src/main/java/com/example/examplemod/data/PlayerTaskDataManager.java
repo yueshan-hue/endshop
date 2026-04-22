@@ -352,6 +352,7 @@ public class PlayerTaskDataManager {
         private boolean completed;
         private boolean failed;
         private boolean needRefresh;
+        private long lastUpdateTime;
 
         public TaskCategory() {
             this.category = "";
@@ -362,6 +363,7 @@ public class PlayerTaskDataManager {
             this.completed = false;
             this.failed = false;
             this.needRefresh = false;
+            this.lastUpdateTime = -1;
         }
 
         public TaskCategory(String category, String itemId, int count) {
@@ -373,9 +375,11 @@ public class PlayerTaskDataManager {
             this.completed = false;
             this.failed = false;
             this.needRefresh = false;
+            this.lastUpdateTime = -1;
         }
 
-        public TaskCategory(String category, String itemId, int count, boolean accepted, boolean transferred, boolean completed, boolean failed, boolean needRefresh) {
+        public TaskCategory(String category, String itemId, int count, boolean accepted, boolean transferred,
+                            boolean completed, boolean failed, boolean needRefresh, long lastUpdateTime) {
             this.category = category;
             this.itemId = itemId;
             this.count = count;
@@ -384,6 +388,7 @@ public class PlayerTaskDataManager {
             this.completed = completed;
             this.failed = failed;
             this.needRefresh = needRefresh;
+            this.lastUpdateTime = lastUpdateTime;
         }
 
         public String getCategory() { return category; }
@@ -402,6 +407,8 @@ public class PlayerTaskDataManager {
         public void setFailed(boolean failed) { this.failed = failed; }
         public boolean isNeedRefresh() { return needRefresh; }
         public void setNeedRefresh(boolean needRefresh) { this.needRefresh = needRefresh; }
+        public long getLastUpdateTime() { return lastUpdateTime; }
+        public void setLastUpdateTime(long lastUpdateTime) { this.lastUpdateTime = lastUpdateTime; }
 
         public void reset() {
             this.accepted = false;
@@ -409,6 +416,7 @@ public class PlayerTaskDataManager {
             this.completed = false;
             this.failed = false;
             this.needRefresh = false;
+            this.lastUpdateTime = -1;
         }
 
         public CompoundTag toNBT() {
@@ -421,6 +429,7 @@ public class PlayerTaskDataManager {
             tag.putBoolean("completed", completed);
             tag.putBoolean("failed", failed);
             tag.putBoolean("needRefresh", needRefresh);
+            tag.putLong("lastUpdateTime", lastUpdateTime);
             return tag;
         }
 
@@ -433,7 +442,8 @@ public class PlayerTaskDataManager {
                     tag.getBoolean("transferred"),
                     tag.getBoolean("completed"),
                     tag.getBoolean("failed"),
-                    tag.getBoolean("needRefresh")
+                    tag.getBoolean("needRefresh"),
+                    tag.getLong("lastUpdateTime")
             );
         }
     }
@@ -817,12 +827,14 @@ public class PlayerTaskDataManager {
         if (accepted) {
             taskCategory.setAccepted(true);
             taskCategory.setFailed(false);
+            taskCategory.setLastUpdateTime(getCurrentTickTime());
             task.setAcceptedBy(playerName);
             data.markDirty();
             ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
             if (player != null) spawnKuaidiXiangAtPlayer(player, task, taskCategory, category, playerName);
         } else {
             taskCategory.setAccepted(false);
+            taskCategory.setLastUpdateTime(-1);
             task.setAcceptedBy("");
             data.markDirty();
         }
@@ -914,6 +926,7 @@ public class PlayerTaskDataManager {
         if (failed) {
             taskCategory.setFailed(true);
             taskCategory.setCompleted(true);
+            taskCategory.setLastUpdateTime(-1);
         } else {
             taskCategory.setFailed(false);
             data.markDirty();
@@ -937,6 +950,7 @@ public class PlayerTaskDataManager {
                     if (category != null && category.getItemId().equals(itemId)) {
                         category.setFailed(true);
                         category.setCompleted(true);
+                        category.setLastUpdateTime(-1);
                         data.markDirty();
                         savePlayerTaskDataAsync(playerId);
                         broadcastPlayerDataUpdate(playerId, playerName, data);
@@ -1030,6 +1044,7 @@ public class PlayerTaskDataManager {
                             taskCategory.setFailed(false);
                             taskCategory.setTransferred(false);
                             taskCategory.setCompleted(false);
+                            taskCategory.setLastUpdateTime(getCurrentTickTime());
                             task.setCompleted(false);
                             task.setAcceptedBy(playerName);
                             acceptorData.markDirty();
@@ -1196,12 +1211,27 @@ public class PlayerTaskDataManager {
 
     /**
      * 检查指定地区是否有超时的委托
-     * 超时条件：accepted=true 且 completed=false 且 transferredTime + TICKS_PER_DAY <= 当前时间
+     * 超时条件：accepted=true 且 completed=false 且 lastUpdateTime + TICKS_PER_DAY <= 当前时间
      */
     private static boolean hasTimeoutTask(UUID playerId, PlayerTaskData data, String region) {
         long currentTick = getCurrentTickTime();
+        int startIndex = "武陵".equals(region) ? 0 : 3;
+        List<Task> tasks = data.getTasks();
 
-        // 检查转委托记录中该玩家接取的委托
+        // 1. 检查玩家自己的任务
+        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
+            Task task = tasks.get(i);
+            if (task != null) {
+                for (TaskCategory cat : task.getCategories()) {
+                    if (cat != null && cat.isAccepted() && !cat.isCompleted() &&
+                            cat.getLastUpdateTime() > 0 && cat.getLastUpdateTime() + TICKS_PER_DAY <= currentTick) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // 2. 检查转委托记录中该玩家接取的委托
         transferredRecordsLock.lock();
         try {
             loadTransferredRecords();
@@ -1362,7 +1392,10 @@ public class PlayerTaskDataManager {
             }
             // 清除 needRefresh 标记
             for (TaskCategory cat : task.getCategories()) {
-                if (cat != null) cat.setNeedRefresh(false);
+                if (cat != null) {
+                    cat.setNeedRefresh(false);
+                    cat.setLastUpdateTime(-1);
+                }
             }
         }
 
