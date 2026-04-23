@@ -22,6 +22,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityTeleportEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerContainerEvent;
@@ -176,6 +177,29 @@ public class SpecialUndroppableItem extends Item {
         }
     }
 
+    /**
+     * 扣除背包中特殊物品一定百分比的当前生命值
+     * @param player 玩家
+     * @param percent 扣除百分比（如0.25表示25%）
+     */
+    private static void damageItemByPercent(Player player, float percent) {
+        if (player == null) return;
+        if (percent <= 0 || percent > 1) return;
+
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (stack.getItem() instanceof SpecialUndroppableItem specialItem) {
+                int currentHealth = specialItem.getCurrentHealth(stack);
+                if (currentHealth > 0) {
+                    int damageAmount = Math.max(1, (int) (currentHealth * percent));
+                    specialItem.customDamage(stack, damageAmount, player);
+                    // 只扣除第一个找到的特殊物品，如果需要扣除所有特殊物品，可以删除这行break
+                    break;
+                }
+            }
+        }
+    }
+
     // ==================== 事件监听 ====================
 
     /**
@@ -234,6 +258,56 @@ public class SpecialUndroppableItem extends Item {
         }
     }
 
+    /**
+     * 玩家使用末影珍珠、紫颂果等传送时，扣除当前生命值的25%
+     */
+    @SubscribeEvent
+    public static void onEnderPearlTeleport(EntityTeleportEvent.EnderPearl event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (player.level().isClientSide) return;
+
+        damageItemByPercent(player, 0.25f);
+    }
+
+    /**
+     * 玩家使用紫颂果传送时，扣除当前生命值的25%
+     */
+    @SubscribeEvent
+    public static void onChorusFruitTeleport(EntityTeleportEvent.ChorusFruit event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (player.level().isClientSide) return;
+
+        damageItemByPercent(player, 0.25f);
+    }
+
+    /**
+     * 其他类型的传送（指令、Spawn等），扣除当前生命值的25%
+     */
+    @SubscribeEvent
+    public static void onEntityTeleport(EntityTeleportEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (player.level().isClientSide) return;
+
+        damageItemByPercent(player, 0.25f);
+    }
+
+    /**
+     * 玩家改变维度时（下界、末地传送门等），扣除当前生命值的25%
+     */
+    @SubscribeEvent
+    public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
+        Player player = event.getEntity();
+        if (player.level().isClientSide) return;
+
+        damageItemByPercent(player, 0.25f);
+    }
+
     // ==================== 提示框 ====================
 
     @OnlyIn(Dist.CLIENT)
@@ -273,6 +347,7 @@ public class SpecialUndroppableItem extends Item {
                 .append(Component.literal(String.valueOf(currentHealth)).withStyle(color)));
 
         tooltipComponents.add(Component.literal("§d灵魂绑定§7 - 死亡不会掉落").withStyle(ChatFormatting.LIGHT_PURPLE));
+        tooltipComponents.add(Component.literal("§c传送时扣除25%当前生命值").withStyle(ChatFormatting.RED));
     }
 
     // ==================== 原有效果 ====================
