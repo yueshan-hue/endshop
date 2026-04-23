@@ -72,8 +72,12 @@ public class KuaiDiXiangMenu extends AbstractContainerMenu {
     @Override
     public boolean clickMenuButton(Player player, int id) {
         if (id == 0) {  // 完成按钮
-            if (blockEntity != null && blockEntity.isCompleted()) {
+            // 检查：要么任务已完成，要么玩家是创造模式
+            boolean canComplete = (blockEntity != null && blockEntity.isCompleted()) || player.isCreative();
+
+            if (blockEntity != null && canComplete) {
                 EndfieldStoreMod.LOGGER.info("【调试】服务端收到完成按钮点击，准备破坏方块并给予快递物品");
+                EndfieldStoreMod.LOGGER.info("【调试】玩家模式: {}", player.isCreative() ? "创造模式" : "生存模式");
 
                 // 创建带有任务数据的KUAIDI物品
                 ItemStack kuaidiStack = new ItemStack(ModItems.KUAIDI.get(), 1);
@@ -95,16 +99,11 @@ public class KuaiDiXiangMenu extends AbstractContainerMenu {
                 }
 
                 // 关键：强制同步容器内容到客户端
-                // 这会触发客户端刷新整个物品栏显示
                 if (player instanceof ServerPlayer serverPlayer) {
-                    // 刷新玩家自己的物品栏容器
                     serverPlayer.inventoryMenu.broadcastChanges();
-
-                    // 如果当前还有其他打开的容器，也刷新
                     if (serverPlayer.containerMenu != serverPlayer.inventoryMenu) {
                         serverPlayer.containerMenu.broadcastChanges();
                     }
-
                     EndfieldStoreMod.LOGGER.info("【调试】已发送物品栏刷新包");
                 }
 
@@ -116,6 +115,9 @@ public class KuaiDiXiangMenu extends AbstractContainerMenu {
                     level.destroyBlock(pos, false);
                     EndfieldStoreMod.LOGGER.info("【调试】快递箱在位置 {} 已被破坏", pos);
                 }
+            } else {
+                EndfieldStoreMod.LOGGER.info("【调试】无法完成：任务未完成且玩家不是创造模式。任务完成: {}, 创造模式: {}",
+                        blockEntity != null && blockEntity.isCompleted(), player.isCreative());
             }
             return true;
         } else if (id == 1) {  // 放入按钮 - 全部放入直到放满

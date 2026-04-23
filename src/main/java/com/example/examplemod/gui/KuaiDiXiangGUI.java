@@ -107,7 +107,7 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
 
         // 设置按钮初始状态
         this.putButton.active = true;
-        this.completeButton.active = false;  // 初始不可点击，任务完成后才可点击
+        this.completeButton.active = false;  // 初始不可点击，任务完成后或创造模式下才可点击
 
         // 添加所有按钮到GUI
         this.addRenderableWidget(this.takeButton);
@@ -136,8 +136,9 @@ public class KuaiDiXiangGUI extends AbstractContainerScreen<KuaiDiXiangMenu> {
             int currentCount = menu.getCurrentCount();
             int requiredCount = menu.getRequiredCount();
 
-            // 完成按钮：只有任务完成时才可点击
-            this.completeButton.active = blockEntity.isCompleted();
+            // 完成按钮：任务完成 或者 玩家是创造模式 时可点击
+            boolean isCreative = minecraft != null && minecraft.player != null && minecraft.player.isCreative();
+            this.completeButton.active = blockEntity.isCompleted() || isCreative;
 
             // 取出按钮：只有当前数量 > 0 时才可点击
             this.takeButton.active = currentCount > 0;

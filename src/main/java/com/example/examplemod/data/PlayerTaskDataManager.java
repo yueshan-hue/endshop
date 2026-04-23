@@ -3,21 +3,16 @@ package com.example.examplemod.data;
 import com.example.examplemod.EndfieldStoreMod;
 import com.example.examplemod.common.block.ModBlocks;
 import com.example.examplemod.common.blockentity.KuaidiXiangBlockEntity;
-import com.example.examplemod.common.item.ModItems;
 import com.example.examplemod.network.Diaoduquan.DispatchDataSyncPacket;
 import com.example.examplemod.network.WarehouseGUI.TaskSyncPacket;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
@@ -34,7 +29,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
-import java.util.concurrent.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 
 @EventBusSubscriber(modid = EndfieldStoreMod.MODID, bus = EventBusSubscriber.Bus.GAME)
@@ -43,6 +38,8 @@ public class PlayerTaskDataManager {
     static {
         System.out.println("!!! PlayerTaskDataManager 类被加载了 !!!");
     }
+
+    // ==================== 常量定义 ====================
 
     private static final String TASK_SUBFOLDER = "data/tasks";
     private static final String TRANSFERRED_SUBFOLDER = "data/transferred_tasks";
@@ -86,12 +83,15 @@ public class PlayerTaskDataManager {
 
     private static long currentGameDay = 0;
     private static int tickCounter = 0;
+    private static int timeoutCheckCounter = 0;
     private static final int CHECK_INTERVAL = 20;
+    private static final int TIMEOUT_CHECK_INTERVAL = 20;
 
-    private static volatile ExecutorService saveExecutor = null;
     private static final ReentrantLock transferredRecordsLock = new ReentrantLock();
 
     private static Map<UUID, Map<String, BlockPos>> playerTaskBoxPositions = new ConcurrentHashMap<>();
+
+    // ==================== 物品列表 ====================
 
     private static final List<String> RESOURCES_ITEMS = Arrays.asList(
             "arknights_endfield:aggagrit", "arknights_endfield:aggagrit_block", "arknights_endfield:aggagrit_cluster",
@@ -154,6 +154,8 @@ public class PlayerTaskDataManager {
     );
 
     private static final Random RANDOM = new Random();
+
+    // ==================== 数据类定义 ====================
 
     public static class PlayerTaskData {
         private final UUID playerId;
@@ -537,6 +539,7 @@ public class PlayerTaskDataManager {
         }
 
         public void fullReset(String region, int taskIndex) {
+            this.taskId = generateRandomTaskId();
             this.completed = false;
             this.acceptedBy = "";
 
@@ -597,31 +600,6 @@ public class PlayerTaskDataManager {
         if (player == null) return;
         DispatchScrollSystem system = DispatchScrollSystem.getInstance();
         DispatchDataSyncPacket.sendToPlayer(player, system.getWulingByUUID(playerId), system.getSihaoByUUID(playerId));
-    }
-
-    private static synchronized ExecutorService getSaveExecutor() {
-        if (saveExecutor == null || saveExecutor.isShutdown() || saveExecutor.isTerminated()) {
-            saveExecutor = Executors.newSingleThreadExecutor(r -> {
-                Thread t = new Thread(r);
-                t.setDaemon(true);
-                t.setName("PlayerTaskData-Save");
-                return t;
-            });
-        }
-        return saveExecutor;
-    }
-
-    private static synchronized void shutdownSaveExecutor() {
-        if (saveExecutor != null && !saveExecutor.isShutdown()) {
-            saveExecutor.shutdown();
-            try {
-                if (!saveExecutor.awaitTermination(5, TimeUnit.SECONDS)) saveExecutor.shutdownNow();
-            } catch (InterruptedException e) {
-                saveExecutor.shutdownNow();
-                Thread.currentThread().interrupt();
-            }
-        }
-        saveExecutor = null;
     }
 
     private static void storeBoxPosition(UUID playerId, String taskKey, BlockPos pos) {
@@ -740,7 +718,7 @@ public class PlayerTaskDataManager {
         if (player == null || !player.isAlive()) return;
         transferredRecordsLock.lock();
         try {
-            loadTransferredRecords();
+            // 不再从磁盘重新加载，直接使用内存中的数据
             List<TransferredRecord> records = "武陵".equals(region) ? new ArrayList<>(wulingTransferredRecords) : new ArrayList<>(sihaoTransferredRecords);
             PacketDistributor.sendToPlayer(player, new TaskSyncPacket(region, records, getCurrentTickTime()));
         } finally { transferredRecordsLock.unlock(); }
@@ -750,7 +728,7 @@ public class PlayerTaskDataManager {
         if (serverInstance == null) return;
         transferredRecordsLock.lock();
         try {
-            loadTransferredRecords();
+            // 不再从磁盘重新加载，直接使用内存中的数据
             List<TransferredRecord> records = "武陵".equals(region) ? new ArrayList<>(wulingTransferredRecords) : new ArrayList<>(sihaoTransferredRecords);
             TaskSyncPacket packet = new TaskSyncPacket(region, records, getCurrentTickTime());
             for (ServerPlayer player : serverInstance.getPlayerList().getPlayers()) {
@@ -786,7 +764,7 @@ public class PlayerTaskDataManager {
         }
         transferredRecordsLock.lock();
         try {
-            loadTransferredRecords();
+            // 不再从磁盘重新加载，直接使用内存中的数据
             if ("武陵".equals(region)) return new ArrayList<>(wulingTransferredRecords);
             if ("四号谷地".equals(region)) return new ArrayList<>(sihaoTransferredRecords);
             return new ArrayList<>();
@@ -796,7 +774,6 @@ public class PlayerTaskDataManager {
     public static List<TransferredRecord> getUnacceptedTransferredRecords(String region) {
         transferredRecordsLock.lock();
         try {
-            loadTransferredRecords();
             List<TransferredRecord> result = new ArrayList<>();
             List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
             for (TransferredRecord record : targetList) {
@@ -815,705 +792,7 @@ public class PlayerTaskDataManager {
         }
     }
 
-    public static void setCategoryAcceptedServer(UUID playerId, String playerName, int taskIndex, String category, boolean accepted) {
-        if (serverInstance == null) return;
-        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
-        if (data == null) return;
-        Task task = data.getTask(taskIndex);
-        if (task == null) return;
-        TaskCategory taskCategory = task.getCategory(category);
-        if (taskCategory == null) return;
-
-        if (accepted) {
-            taskCategory.setAccepted(true);
-            taskCategory.setFailed(false);
-            taskCategory.setLastUpdateTime(getCurrentTickTime());
-            task.setAcceptedBy(playerName);
-            data.markDirty();
-            ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
-            if (player != null) spawnKuaidiXiangAtPlayer(player, task, taskCategory, category, playerName);
-        } else {
-            taskCategory.setAccepted(false);
-            taskCategory.setLastUpdateTime(-1);
-            task.setAcceptedBy("");
-            data.markDirty();
-        }
-        savePlayerTaskDataAsync(playerId);
-        broadcastPlayerDataUpdate(playerId, playerName, data);
-    }
-
-    public static void setCategoryCompletedServer(UUID playerId, String playerName, int taskIndex, String category, boolean completed) {
-        if (serverInstance == null) return;
-        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
-        if (data == null) return;
-        Task task = data.getTask(taskIndex);
-        if (task == null) return;
-        TaskCategory taskCategory = task.getCategory(category);
-        if (taskCategory == null) return;
-
-        String region = task.getRegion();
-
-        if (completed) {
-            taskCategory.setCompleted(true);
-            taskCategory.setFailed(false);
-            data.markDirty();
-            broadcastPlayerDataUpdate(playerId, playerName, data);
-            task.checkAndUpdateCompletion();
-
-            // 检查该地区是否需要刷新
-            boolean needRefresh = checkRegionNeedRefresh(playerId, data, region);
-            if (needRefresh) {
-                long currentDay = getCurrentGameDay();
-                if ("武陵".equals(region)) {
-                    refreshWulingRegion(data, currentDay);
-                } else {
-                    refreshSihaoRegion(data, currentDay);
-                }
-                EndfieldStoreMod.LOGGER.info("【调试】{}地区needRefresh=true，完成委托后立即刷新 - player: {}", region, playerName);
-            }
-        }
-
-        savePlayerTaskDataAsync(playerId);
-    }
-
-    public static void setCategoryTransferredServer(UUID playerId, String playerName, int taskIndex, String category, boolean transferred) {
-        if (serverInstance == null) return;
-        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
-        if (data == null) return;
-        Task task = data.getTask(taskIndex);
-        if (task == null) return;
-        TaskCategory taskCategory = task.getCategory(category);
-        if (taskCategory == null) return;
-
-        String region = task.getRegion();
-        if (transferred) {
-            String taskKey = task.getTaskId() + "_" + category;
-            BlockPos boxPos = getBoxPosition(playerId, taskKey);
-            if (boxPos != null) {
-                Level level = serverInstance.overworld();
-                if (level != null) {
-                    level.destroyBlock(boxPos, false);
-                    removeBoxPosition(playerId, taskKey);
-                }
-            }
-            if (!taskCategory.isTransferred()) {
-                saveTransferredRecordAsync(region, new TransferredRecord(
-                        playerId, playerName, task.getTaskId(), task.getReward(),
-                        task.getSender(), task.getRecipient(), category,
-                        taskCategory.getItemId(), taskCategory.getCount(), getCurrentTickTime()
-                ));
-            }
-            taskCategory.setTransferred(true);
-            taskCategory.setCompleted(false);
-            taskCategory.setFailed(false);
-            data.markDirty();
-            broadcastTransferredRecordsUpdate(region);
-        }
-        savePlayerTaskDataAsync(playerId);
-        broadcastPlayerDataUpdate(playerId, playerName, data);
-        task.checkAndUpdateCompletion();
-    }
-
-    public static void setCategoryFailedServer(UUID playerId, String playerName, int taskIndex, String category, boolean failed) {
-        if (serverInstance == null) return;
-        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
-        if (data == null) return;
-        Task task = data.getTask(taskIndex);
-        if (task == null) return;
-        TaskCategory taskCategory = task.getCategory(category);
-        if (taskCategory == null) return;
-
-        if (failed) {
-            taskCategory.setFailed(true);
-            taskCategory.setCompleted(true);
-            taskCategory.setLastUpdateTime(-1);
-        } else {
-            taskCategory.setFailed(false);
-            data.markDirty();
-        }
-        savePlayerTaskDataAsync(playerId);
-        broadcastPlayerDataUpdate(playerId, playerName, data);
-        task.checkAndUpdateCompletion();
-    }
-
-    public static void markTaskCategoryFailedByItem(String taskId, String itemId, ServerPlayer player) {
-        if (player == null) return;
-        UUID playerId = player.getUUID();
-        String playerName = player.getName().getString();
-        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
-        if (data == null) return;
-
-        for (int taskIndex = 0; taskIndex < data.getTasks().size(); taskIndex++) {
-            Task task = data.getTask(taskIndex);
-            if (task != null && task.getTaskId().equals(taskId)) {
-                for (TaskCategory category : task.getCategories()) {
-                    if (category != null && category.getItemId().equals(itemId)) {
-                        category.setFailed(true);
-                        category.setCompleted(true);
-                        category.setLastUpdateTime(-1);
-                        data.markDirty();
-                        savePlayerTaskDataAsync(playerId);
-                        broadcastPlayerDataUpdate(playerId, playerName, data);
-                        task.checkAndUpdateCompletion();
-                        EndfieldStoreMod.LOGGER.info("【调试】委托物品标记为失败 - taskId: {}, itemId: {}, player: {}", taskId, itemId, playerName);
-                        return;
-                    }
-                }
-                break;
-            }
-        }
-    }
-
-    private static void broadcastPlayerDataUpdate(UUID playerId, String playerName, PlayerTaskData data) {
-        if (serverInstance == null) return;
-        TaskSyncPacket packet = new TaskSyncPacket(data, getCurrentTickTime());
-        for (ServerPlayer player : serverInstance.getPlayerList().getPlayers()) {
-            if (player != null && player.isAlive()) PacketDistributor.sendToPlayer(player, packet);
-        }
-        updateClientCache(playerId, playerName, data.toNBT());
-    }
-
-    private static void sendPlayerDataUpdate(UUID targetPlayerId, PlayerTaskData data) {
-        if (serverInstance == null || targetPlayerId == null || data == null) return;
-        ServerPlayer targetPlayer = serverInstance.getPlayerList().getPlayer(targetPlayerId);
-        if (targetPlayer != null && targetPlayer.isAlive()) {
-            PacketDistributor.sendToPlayer(targetPlayer, new TaskSyncPacket(data, getCurrentTickTime()));
-            updateClientCache(data.getPlayerId(), data.getPlayerName(), data.toNBT());
-        }
-    }
-
-    // ==================== 转委托相关 ====================
-
-    public static boolean acceptTransferredTask(UUID playerId, String playerName, String region,
-                                                UUID originalOwnerId, String originalOwnerName,
-                                                String taskId, String category) {
-        if (serverInstance == null) return false;
-        transferredRecordsLock.lock();
-        try {
-            loadTransferredRecords();
-            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
-            TransferredRecord foundRecord = null;
-            for (TransferredRecord record : targetList) {
-                if (record.getPlayerId().equals(originalOwnerId) && record.getTaskId().equals(taskId) &&
-                        record.getCategory().equals(category) && !record.isAccepted() && !record.isFailed()) {
-                    foundRecord = record;
-                    break;
-                }
-            }
-            if (foundRecord == null) return false;
-
-            long currentDay = getCurrentGameDay();
-            foundRecord.setAccepted(true);
-            foundRecord.setFailed(false);
-            foundRecord.setAcceptedBy(playerName);
-            foundRecord.setAcceptedByUUID(playerId);
-            foundRecord.setAcceptDay(currentDay);
-            saveTransferredRecordsToDisk(region);
-            broadcastTransferredRecordsUpdate(region);
-
-            PlayerTaskData originalOwnerData = getPlayerTaskDataServer(originalOwnerId, originalOwnerName);
-            if (originalOwnerData != null) {
-                for (Task task : originalOwnerData.getTasks()) {
-                    if (task != null && task.getTaskId().equals(taskId) && task.getRegion().equals(region)) {
-                        TaskCategory taskCategory = task.getCategory(category);
-                        if (taskCategory != null) {
-                            taskCategory.setCompleted(true);
-                            taskCategory.setFailed(false);
-                            task.setCompleted(true);
-                            task.setAcceptedBy(playerName);
-                            originalOwnerData.markDirty();
-                        }
-                        break;
-                    }
-                }
-                savePlayerTaskDataAsync(originalOwnerId);
-                sendPlayerDataUpdate(originalOwnerId, originalOwnerData);
-                updateClientCache(originalOwnerId, originalOwnerName, originalOwnerData.toNBT());
-            }
-
-            PlayerTaskData acceptorData = getPlayerTaskDataServer(playerId, playerName);
-            if (acceptorData != null) {
-                int startIndex = "武陵".equals(region) ? 0 : 3;
-                List<Task> tasks = acceptorData.getTasks();
-                for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
-                    Task task = tasks.get(i);
-                    if (task != null && task.getTaskId().equals(taskId)) {
-                        TaskCategory taskCategory = task.getCategory(category);
-                        if (taskCategory != null) {
-                            taskCategory.setAccepted(true);
-                            taskCategory.setFailed(false);
-                            taskCategory.setTransferred(false);
-                            taskCategory.setCompleted(false);
-                            taskCategory.setLastUpdateTime(getCurrentTickTime());
-                            task.setCompleted(false);
-                            task.setAcceptedBy(playerName);
-                            acceptorData.markDirty();
-                            ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
-                            if (player != null) spawnKuaidiXiangAtPlayer(player, task, taskCategory, category, playerName);
-                        }
-                        break;
-                    }
-                }
-                savePlayerTaskDataAsync(playerId);
-                sendPlayerDataUpdate(playerId, acceptorData);
-            }
-            return true;
-        } finally { transferredRecordsLock.unlock(); }
-    }
-
-    public static void completeTransferredTask(UUID playerId, String playerName, String region,
-                                               UUID originalOwnerId, String originalOwnerName,
-                                               String taskId, String category) {
-        if (serverInstance == null) return;
-        transferredRecordsLock.lock();
-        try {
-            loadTransferredRecords();
-            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
-            TransferredRecord foundRecord = null;
-            for (TransferredRecord record : targetList) {
-                if (record.getPlayerId().equals(originalOwnerId) && record.getTaskId().equals(taskId) &&
-                        record.getCategory().equals(category) && record.isAccepted()) {
-                    foundRecord = record;
-                    break;
-                }
-            }
-            if (foundRecord == null) return;
-
-            foundRecord.setCompleted(true);
-            foundRecord.setFailed(false);
-            saveTransferredRecordsToDisk(region);
-            broadcastTransferredRecordsUpdate(region);
-
-            PlayerTaskData acceptorData = getPlayerTaskDataServer(playerId, playerName);
-            if (acceptorData != null) {
-                for (Task task : acceptorData.getTasks()) {
-                    if (task != null && task.getTaskId().equals(taskId) && task.getRegion().equals(region)) {
-                        TaskCategory taskCategory = task.getCategory(category);
-                        if (taskCategory != null) {
-                            taskCategory.setCompleted(true);
-                            taskCategory.setFailed(false);
-                            acceptorData.markDirty();
-                        }
-                        break;
-                    }
-                }
-                savePlayerTaskDataAsync(playerId);
-                sendPlayerDataUpdate(playerId, acceptorData);
-                String taskKey = taskId + "_" + category;
-                BlockPos boxPos = getBoxPosition(playerId, taskKey);
-                if (boxPos != null) {
-                    ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
-                    if (player != null) destroyKuaidiXiangBox(player.serverLevel(), boxPos);
-                    removeBoxPosition(playerId, taskKey);
-                }
-            }
-        } finally { transferredRecordsLock.unlock(); }
-    }
-
-    public static void failTransferredTask(UUID playerId, String playerName, String region,
-                                           UUID originalOwnerId, String originalOwnerName,
-                                           String taskId, String category) {
-        if (serverInstance == null) return;
-        transferredRecordsLock.lock();
-        try {
-            loadTransferredRecords();
-            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
-            TransferredRecord foundRecord = null;
-            for (TransferredRecord record : targetList) {
-                if (record.getPlayerId().equals(originalOwnerId) && record.getTaskId().equals(taskId) &&
-                        record.getCategory().equals(category) && record.isAccepted() && !record.isCompleted() && !record.isFailed()) {
-                    foundRecord = record;
-                    break;
-                }
-            }
-            if (foundRecord == null) return;
-
-            foundRecord.setFailed(true);
-            foundRecord.setCompleted(true);
-            saveTransferredRecordsToDisk(region);
-            broadcastTransferredRecordsUpdate(region);
-
-            PlayerTaskData acceptorData = getPlayerTaskDataServer(playerId, playerName);
-            if (acceptorData != null) {
-                for (Task task : acceptorData.getTasks()) {
-                    if (task != null && task.getTaskId().equals(taskId) && task.getRegion().equals(region)) {
-                        TaskCategory taskCategory = task.getCategory(category);
-                        if (taskCategory != null) {
-                            taskCategory.setFailed(true);
-                            taskCategory.setCompleted(true);
-                            acceptorData.markDirty();
-                        }
-                        break;
-                    }
-                }
-                savePlayerTaskDataAsync(playerId);
-                sendPlayerDataUpdate(playerId, acceptorData);
-                String taskKey = taskId + "_" + category;
-                BlockPos boxPos = getBoxPosition(playerId, taskKey);
-                if (boxPos != null) {
-                    ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
-                    if (player != null) destroyKuaidiXiangBox(player.serverLevel(), boxPos);
-                    removeBoxPosition(playerId, taskKey);
-                }
-            }
-        } finally { transferredRecordsLock.unlock(); }
-    }
-
-    // ==================== 天数变化核心逻辑 ====================
-
-    private static void checkDayChange() {
-        long newGameDay = getCurrentGameDay();
-        if (newGameDay > currentGameDay) {
-            resetRobotCountForNewDay(newGameDay);
-
-            for (PlayerTaskData data : serverCache.values()) {
-                UUID playerId = data.getPlayerId();
-
-                // 处理武陵地区
-                boolean hasTimeoutWuling = hasTimeoutTask(playerId, data, "武陵");
-                if (hasTimeoutWuling) {
-                    refreshWulingRegion(data, newGameDay);
-                    EndfieldStoreMod.LOGGER.info("【调试】武陵地区有委托超时，立即刷新 - player: {}", data.getPlayerName());
-                } else {
-                    boolean hasAcceptedWuling = hasAnyAcceptedTask(playerId, data, "武陵");
-                    if (hasAcceptedWuling) {
-                        markRegionNeedRefresh(playerId, data, "武陵");
-                        EndfieldStoreMod.LOGGER.info("【调试】武陵地区有已接取委托，设置needRefresh=true - player: {}", data.getPlayerName());
-                    } else {
-                        refreshWulingRegion(data, newGameDay);
-                        EndfieldStoreMod.LOGGER.info("【调试】武陵地区执行刷新 - player: {}", data.getPlayerName());
-                    }
-                }
-
-                // 处理四号谷地地区
-                boolean hasTimeoutSihao = hasTimeoutTask(playerId, data, "四号谷地");
-                if (hasTimeoutSihao) {
-                    refreshSihaoRegion(data, newGameDay);
-                    EndfieldStoreMod.LOGGER.info("【调试】四号谷地区有委托超时，立即刷新 - player: {}", data.getPlayerName());
-                } else {
-                    boolean hasAcceptedSihao = hasAnyAcceptedTask(playerId, data, "四号谷地");
-                    if (hasAcceptedSihao) {
-                        markRegionNeedRefresh(playerId, data, "四号谷地");
-                        EndfieldStoreMod.LOGGER.info("【调试】四号谷地区有已接取委托，设置needRefresh=true - player: {}", data.getPlayerName());
-                    } else {
-                        refreshSihaoRegion(data, newGameDay);
-                        EndfieldStoreMod.LOGGER.info("【调试】四号谷地区执行刷新 - player: {}", data.getPlayerName());
-                    }
-                }
-
-                data.markDirty();
-                savePlayerTaskDataAsync(data.getPlayerId());
-            }
-
-            currentGameDay = newGameDay;
-        }
-    }
-
-    /**
-     * 检查指定地区是否有超时的委托
-     * 超时条件：accepted=true 且 completed=false 且 lastUpdateTime + TICKS_PER_DAY <= 当前时间
-     */
-    private static boolean hasTimeoutTask(UUID playerId, PlayerTaskData data, String region) {
-        long currentTick = getCurrentTickTime();
-        int startIndex = "武陵".equals(region) ? 0 : 3;
-        List<Task> tasks = data.getTasks();
-
-        // 1. 检查玩家自己的任务
-        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
-            Task task = tasks.get(i);
-            if (task != null) {
-                for (TaskCategory cat : task.getCategories()) {
-                    if (cat != null && cat.isAccepted() && !cat.isCompleted() &&
-                            cat.getLastUpdateTime() > 0 && cat.getLastUpdateTime() + TICKS_PER_DAY <= currentTick) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        // 2. 检查转委托记录中该玩家接取的委托
-        transferredRecordsLock.lock();
-        try {
-            loadTransferredRecords();
-            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
-            for (TransferredRecord record : targetList) {
-                if (record.getAcceptedByUUID() != null &&
-                        record.getAcceptedByUUID().equals(playerId) &&
-                        record.isAccepted() &&
-                        !record.isCompleted() &&
-                        record.getTransferredTime() + TICKS_PER_DAY <= currentTick) {
-                    return true;
-                }
-            }
-        } finally {
-            transferredRecordsLock.unlock();
-        }
-
-        return false;
-    }
-
-    /**
-     * 检查指定地区是否有已接取且未完成的委托（accepted=true 且 completed=false）
-     */
-    private static boolean hasAnyAcceptedTask(UUID playerId, PlayerTaskData data, String region) {
-        int startIndex = "武陵".equals(region) ? 0 : 3;
-        List<Task> tasks = data.getTasks();
-
-        // 1. 检查玩家自己的任务
-        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
-            Task task = tasks.get(i);
-            if (task != null) {
-                for (TaskCategory cat : task.getCategories()) {
-                    if (cat != null && cat.isAccepted() && !cat.isCompleted()) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        // 2. 检查转委托记录中该玩家接取的委托
-        transferredRecordsLock.lock();
-        try {
-            loadTransferredRecords();
-            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
-            for (TransferredRecord record : targetList) {
-                if (record.getAcceptedByUUID() != null &&
-                        record.getAcceptedByUUID().equals(playerId) &&
-                        record.isAccepted() &&
-                        !record.isCompleted()) {
-                    return true;
-                }
-            }
-        } finally {
-            transferredRecordsLock.unlock();
-        }
-
-        return false;
-    }
-
-    /**
-     * 检查指定地区是否需要刷新（needRefresh是否为true）
-     */
-    private static boolean checkRegionNeedRefresh(UUID playerId, PlayerTaskData data, String region) {
-        int startIndex = "武陵".equals(region) ? 0 : 3;
-        List<Task> tasks = data.getTasks();
-
-        // 1. 检查玩家自己的任务
-        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
-            Task task = tasks.get(i);
-            if (task != null) {
-                for (TaskCategory cat : task.getCategories()) {
-                    if (cat != null && cat.isNeedRefresh()) {
-                        return true;
-                    }
-                }
-            }
-        }
-
-        // 2. 检查转委托记录中该玩家接取的委托
-        transferredRecordsLock.lock();
-        try {
-            loadTransferredRecords();
-            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
-            for (TransferredRecord record : targetList) {
-                if (record.getAcceptedByUUID() != null &&
-                        record.getAcceptedByUUID().equals(playerId) &&
-                        record.isNeedRefresh()) {
-                    return true;
-                }
-            }
-        } finally {
-            transferredRecordsLock.unlock();
-        }
-
-        return false;
-    }
-
-    /**
-     * 标记指定地区需要刷新
-     */
-    private static void markRegionNeedRefresh(UUID playerId, PlayerTaskData data, String region) {
-        int startIndex = "武陵".equals(region) ? 0 : 3;
-        List<Task> tasks = data.getTasks();
-
-        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
-            Task task = tasks.get(i);
-            if (task != null) {
-                for (TaskCategory cat : task.getCategories()) {
-                    if (cat != null) {
-                        cat.setNeedRefresh(true);
-                    }
-                }
-            }
-        }
-
-        transferredRecordsLock.lock();
-        try {
-            loadTransferredRecords();
-            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
-            for (TransferredRecord record : targetList) {
-                if (record.getAcceptedByUUID() != null && record.getAcceptedByUUID().equals(playerId) && record.isAccepted()) {
-                    record.setNeedRefresh(true);
-                }
-            }
-            saveTransferredRecordsToDisk(region);
-        } finally {
-            transferredRecordsLock.unlock();
-        }
-
-        data.markDirty();
-    }
-
-    private static void refreshWulingRegion(PlayerTaskData data, long currentDay) {
-        refreshPlayerRegion(data, "武陵", currentDay);
-    }
-
-    private static void refreshSihaoRegion(PlayerTaskData data, long currentDay) {
-        refreshPlayerRegion(data, "四号谷地", currentDay);
-    }
-
-    private static void refreshPlayerRegion(PlayerTaskData data, String region, long currentDay) {
-        int startIndex = "武陵".equals(region) ? 0 : 3;
-        List<Task> tasks = data.getTasks();
-
-        while (tasks.size() < TASK_COUNT) tasks.add(null);
-
-        for (int i = startIndex; i < startIndex + 3; i++) {
-            Task task = tasks.get(i);
-            if (task == null) {
-                task = new Task(generateRandomTaskId(), TASK_REWARDS[i], region, "", "");
-                generateSenderAndRecipient(task, region, i);
-                task.addCategory(new TaskCategory(CATEGORY_RESOURCES, getRandomItemFromCategory(CATEGORY_RESOURCES), TASK_AMOUNTS[i]));
-                task.addCategory(new TaskCategory(CATEGORY_FOOD, getRandomItemFromCategory(CATEGORY_FOOD), TASK_AMOUNTS[i]));
-                task.addCategory(new TaskCategory(CATEGORY_TOOLS, getRandomItemFromCategory(CATEGORY_TOOLS), TASK_AMOUNTS[i]));
-                tasks.set(i, task);
-            } else {
-                task.fullReset(region, i);
-            }
-            // 清除 needRefresh 标记
-            for (TaskCategory cat : task.getCategories()) {
-                if (cat != null) {
-                    cat.setNeedRefresh(false);
-                    cat.setLastUpdateTime(-1);
-                }
-            }
-        }
-
-        // 同时清除转委托记录中该玩家对应地区的 needRefresh
-        transferredRecordsLock.lock();
-        try {
-            loadTransferredRecords();
-            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
-            for (TransferredRecord record : targetList) {
-                if (record.getAcceptedByUUID() != null && record.getAcceptedByUUID().equals(data.getPlayerId())) {
-                    record.setNeedRefresh(false);
-                }
-            }
-            saveTransferredRecordsToDisk(region);
-        } finally {
-            transferredRecordsLock.unlock();
-        }
-
-        data.setDirty(true);
-        sendPlayerDataUpdate(data.getPlayerId(), data);
-    }
-
-    // ==================== 事件订阅 ====================
-
-    @SubscribeEvent
-    public static void onServerStarting(ServerStartingEvent event) {
-        serverInstance = event.getServer();
-        initializeFolders(serverInstance);
-        if (serverInstance != null) {
-            currentGameDay = serverInstance.overworld().getDayTime() / TICKS_PER_DAY;
-            resetRobotCountForNewDay(currentGameDay);
-        }
-        getSaveExecutor();
-    }
-
-    @SubscribeEvent
-    public static void onServerStopping(ServerStoppingEvent event) {
-        saveAllDirtyData();
-        shutdownSaveExecutor();
-        serverInstance = null;
-    }
-
-    @SubscribeEvent
-    public static void onLevelLoad(LevelEvent.Load event) {
-        if (event.getLevel().isClientSide()) return;
-        if (serverInstance != null) {
-            Path worldPath = serverInstance.getWorldPath(LevelResource.ROOT);
-            transferredFolderPath = worldPath.resolve(TRANSFERRED_SUBFOLDER);
-            try { Files.createDirectories(transferredFolderPath); } catch (IOException e) { e.printStackTrace(); }
-        }
-    }
-
-    @SubscribeEvent
-    public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
-        if (serverInstance == null) return;
-        if (event.getEntity() instanceof ServerPlayer player) {
-            UUID playerId = player.getUUID();
-            String playerName = player.getName().getString();
-            try {
-                PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
-                long currentDay = getCurrentGameDay();
-
-                boolean hasAnyWuling = false, hasAnySihao = false;
-                for (Task task : data.getTasks()) {
-                    if (task != null) {
-                        if ("武陵".equals(task.getRegion())) hasAnyWuling = true;
-                        if ("四号谷地".equals(task.getRegion())) hasAnySihao = true;
-                    }
-                }
-                if (!hasAnyWuling) refreshWulingRegion(data, currentDay);
-                if (!hasAnySihao) refreshSihaoRegion(data, currentDay);
-
-                PacketDistributor.sendToPlayer(player, new TaskSyncPacket(data, getCurrentTickTime()));
-                updateClientCache(playerId, playerName, data.toNBT());
-                syncDispatchDataToClient(playerId);
-            } catch (Exception e) { e.printStackTrace(); }
-        }
-    }
-
-    @SubscribeEvent
-    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        UUID playerId = event.getEntity().getUUID();
-        try {
-            savePlayerTaskData(playerId);
-            serverCache.remove(playerId);
-            playerTaskBoxPositions.remove(playerId);
-        } catch (Exception e) { e.printStackTrace(); }
-    }
-
-    @SubscribeEvent
-    public static void onServerTick(ServerTickEvent.Post event) {
-        if (serverInstance == null) return;
-        tickCounter++;
-        if (tickCounter >= CHECK_INTERVAL) {
-            tickCounter = 0;
-            try { checkDayChange(); } catch (Exception e) { e.printStackTrace(); }
-        }
-    }
-
-    // ==================== 初始化方法 ====================
-
-    private static void resetRobotCountForNewDay(long newGameDay) {
-        if (trackedGameDayForRobot != newGameDay) {
-            wulingRobotCountToday = 0;
-            sihaoRobotCountToday = 0;
-            trackedGameDayForRobot = newGameDay;
-        }
-    }
-
-    private static void initializeFolders(MinecraftServer server) {
-        try {
-            Path worldPath = server.getWorldPath(LevelResource.ROOT);
-            tasksFolderPath = worldPath.resolve(TASK_SUBFOLDER);
-            Files.createDirectories(tasksFolderPath);
-            transferredFolderPath = worldPath.resolve(TRANSFERRED_SUBFOLDER);
-            Files.createDirectories(transferredFolderPath);
-        } catch (IOException e) { e.printStackTrace(); }
-    }
+    // ==================== 第一部分：委托创建 ====================
 
     private static String generateRandomTaskId() {
         String chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -1615,8 +894,659 @@ public class PlayerTaskDataManager {
         }
 
         serverCache.put(playerId, data);
-        savePlayerTaskDataAsync(playerId);
+        savePlayerTaskData(playerId);
         return data;
+    }
+
+    // ==================== 第二部分：检测 ====================
+
+    private static void checkAllTimeouts() {
+        long currentTick = getCurrentTickTime();
+
+        for (PlayerTaskData data : serverCache.values()) {
+            if (checkRegionTimeout(data, "武陵", currentTick)) {
+                long currentDay = getCurrentGameDay();
+                refreshWulingRegion(data, currentDay);
+                EndfieldStoreMod.LOGGER.info("【调试】武陵地区委托超时，立即刷新 - player: {}", data.getPlayerName());
+            }
+
+            if (checkRegionTimeout(data, "四号谷地", currentTick)) {
+                long currentDay = getCurrentGameDay();
+                refreshSihaoRegion(data, currentDay);
+                EndfieldStoreMod.LOGGER.info("【调试】四号谷地区委托超时，立即刷新 - player: {}", data.getPlayerName());
+            }
+        }
+    }
+
+    private static boolean checkRegionTimeout(PlayerTaskData data, String region, long currentTick) {
+        int startIndex = "武陵".equals(region) ? 0 : 3;
+        List<Task> tasks = data.getTasks();
+
+        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
+            Task task = tasks.get(i);
+            if (task != null) {
+                for (TaskCategory cat : task.getCategories()) {
+                    if (cat != null && cat.isAccepted() && !cat.isCompleted() &&
+                            cat.getLastUpdateTime() > 0 && cat.getLastUpdateTime() + TICKS_PER_DAY <= currentTick) {
+                        EndfieldStoreMod.LOGGER.info("【调试】发现超时委托 - player: {}, region: {}, taskId: {}, category: {}",
+                                data.getPlayerName(), region, task.getTaskId(), cat.getCategory());
+                        return true;
+                    }
+                }
+            }
+        }
+
+        transferredRecordsLock.lock();
+        try {
+            // 不再从磁盘重新加载，直接使用内存中的数据
+            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
+            for (TransferredRecord record : targetList) {
+                if (record.getAcceptedByUUID() != null &&
+                        record.getAcceptedByUUID().equals(data.getPlayerId()) &&
+                        record.isAccepted() && !record.isCompleted() &&
+                        record.getTransferredTime() + TICKS_PER_DAY <= currentTick) {
+                    EndfieldStoreMod.LOGGER.info("【调试】发现超时转委托 - player: {}, region: {}, taskId: {}",
+                            data.getPlayerName(), region, record.getTaskId());
+                    return true;
+                }
+            }
+        } finally {
+            transferredRecordsLock.unlock();
+        }
+
+        return false;
+    }
+
+    private static void checkAndRefreshOnCompletion(UUID playerId, PlayerTaskData data, String region) {
+        boolean needRefresh = checkRegionNeedRefresh(playerId, data, region);
+        EndfieldStoreMod.LOGGER.info("【调试】完成委托后检查 needRefresh={} - player: {}, region: {}", needRefresh, data.getPlayerName(), region);
+
+        if (needRefresh) {
+            long currentDay = getCurrentGameDay();
+            if ("武陵".equals(region)) {
+                refreshWulingRegion(data, currentDay);
+            } else {
+                refreshSihaoRegion(data, currentDay);
+            }
+            EndfieldStoreMod.LOGGER.info("【调试】{}地区needRefresh=true，完成委托后立即刷新 - player: {}", region, data.getPlayerName());
+        }
+    }
+
+    private static boolean checkRegionNeedRefresh(UUID playerId, PlayerTaskData data, String region) {
+        int startIndex = "武陵".equals(region) ? 0 : 3;
+        List<Task> tasks = data.getTasks();
+
+        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
+            Task task = tasks.get(i);
+            if (task != null) {
+                for (TaskCategory cat : task.getCategories()) {
+                    if (cat != null && cat.isNeedRefresh()) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        transferredRecordsLock.lock();
+        try {
+            // 不再从磁盘重新加载，直接使用内存中的数据
+            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
+            for (TransferredRecord record : targetList) {
+                if (record.getAcceptedByUUID() != null &&
+                        record.getAcceptedByUUID().equals(playerId) &&
+                        record.isNeedRefresh()) {
+                    return true;
+                }
+            }
+        } finally {
+            transferredRecordsLock.unlock();
+        }
+
+        return false;
+    }
+
+    private static void checkDayChange() {
+        long newGameDay = getCurrentGameDay();
+        if (newGameDay > currentGameDay) {
+            EndfieldStoreMod.LOGGER.info("【调试】游戏天数变化，从 {} 到 {}", currentGameDay, newGameDay);
+            resetRobotCountForNewDay(newGameDay);
+
+            for (PlayerTaskData data : serverCache.values()) {
+                UUID playerId = data.getPlayerId();
+
+                boolean hasAcceptedWuling = hasAnyAcceptedTask(playerId, data, "武陵");
+                EndfieldStoreMod.LOGGER.info("【调试】武陵地区 hasAcceptedWuling = {} - player: {}", hasAcceptedWuling, data.getPlayerName());
+
+                if (hasAcceptedWuling) {
+                    markRegionNeedRefresh(playerId, data, "武陵");
+                    EndfieldStoreMod.LOGGER.info("【调试】武陵地区有已接取委托，设置needRefresh=true - player: {}", data.getPlayerName());
+                } else {
+                    refreshWulingRegion(data, newGameDay);
+                    EndfieldStoreMod.LOGGER.info("【调试】武陵地区执行刷新 - player: {}", data.getPlayerName());
+                }
+
+                boolean hasAcceptedSihao = hasAnyAcceptedTask(playerId, data, "四号谷地");
+                EndfieldStoreMod.LOGGER.info("【调试】四号谷地区 hasAcceptedSihao = {} - player: {}", hasAcceptedSihao, data.getPlayerName());
+
+                if (hasAcceptedSihao) {
+                    markRegionNeedRefresh(playerId, data, "四号谷地");
+                    EndfieldStoreMod.LOGGER.info("【调试】四号谷地区有已接取委托，设置needRefresh=true - player: {}", data.getPlayerName());
+                } else {
+                    refreshSihaoRegion(data, newGameDay);
+                    EndfieldStoreMod.LOGGER.info("【调试】四号谷地区执行刷新 - player: {}", data.getPlayerName());
+                }
+
+                data.markDirty();
+                savePlayerTaskData(data.getPlayerId());
+            }
+
+            currentGameDay = newGameDay;
+        }
+    }
+
+    private static boolean hasAnyAcceptedTask(UUID playerId, PlayerTaskData data, String region) {
+        int startIndex = "武陵".equals(region) ? 0 : 3;
+        List<Task> tasks = data.getTasks();
+
+        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
+            Task task = tasks.get(i);
+            if (task != null) {
+                for (TaskCategory cat : task.getCategories()) {
+                    if (cat != null && cat.isAccepted() && !cat.isCompleted()) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        transferredRecordsLock.lock();
+        try {
+            // 不再从磁盘重新加载，直接使用内存中的数据
+            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
+            for (TransferredRecord record : targetList) {
+                if (record.getAcceptedByUUID() != null &&
+                        record.getAcceptedByUUID().equals(playerId) &&
+                        record.isAccepted() &&
+                        !record.isCompleted()) {
+                    return true;
+                }
+            }
+        } finally {
+            transferredRecordsLock.unlock();
+        }
+
+        return false;
+    }
+
+    private static void markRegionNeedRefresh(UUID playerId, PlayerTaskData data, String region) {
+        int startIndex = "武陵".equals(region) ? 0 : 3;
+        List<Task> tasks = data.getTasks();
+
+        for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
+            Task task = tasks.get(i);
+            if (task != null) {
+                for (TaskCategory cat : task.getCategories()) {
+                    if (cat != null) {
+                        cat.setNeedRefresh(true);
+                    }
+                }
+            }
+        }
+
+        transferredRecordsLock.lock();
+        try {
+            // 不再从磁盘重新加载，直接使用内存中的数据
+            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
+            for (TransferredRecord record : targetList) {
+                if (record.getAcceptedByUUID() != null && record.getAcceptedByUUID().equals(playerId) && record.isAccepted()) {
+                    record.setNeedRefresh(true);
+                }
+            }
+            saveTransferredRecordsToDisk(region);
+        } finally {
+            transferredRecordsLock.unlock();
+        }
+
+        data.markDirty();
+    }
+
+    // ==================== 第三部分：刷新 ====================
+
+    private static void refreshWulingRegion(PlayerTaskData data, long currentDay) {
+        refreshPlayerRegion(data, "武陵", currentDay);
+    }
+
+    private static void refreshSihaoRegion(PlayerTaskData data, long currentDay) {
+        refreshPlayerRegion(data, "四号谷地", currentDay);
+    }
+
+    private static void refreshPlayerRegion(PlayerTaskData data, String region, long currentDay) {
+        int startIndex = "武陵".equals(region) ? 0 : 3;
+        List<Task> tasks = data.getTasks();
+
+        EndfieldStoreMod.LOGGER.info("【调试】refreshPlayerRegion - player: {}, region: {}", data.getPlayerName(), region);
+
+        while (tasks.size() < TASK_COUNT) tasks.add(null);
+
+        for (int i = startIndex; i < startIndex + 3; i++) {
+            Task task = tasks.get(i);
+            if (task == null) {
+                task = new Task(generateRandomTaskId(), TASK_REWARDS[i], region, "", "");
+                generateSenderAndRecipient(task, region, i);
+                task.addCategory(new TaskCategory(CATEGORY_RESOURCES, getRandomItemFromCategory(CATEGORY_RESOURCES), TASK_AMOUNTS[i]));
+                task.addCategory(new TaskCategory(CATEGORY_FOOD, getRandomItemFromCategory(CATEGORY_FOOD), TASK_AMOUNTS[i]));
+                task.addCategory(new TaskCategory(CATEGORY_TOOLS, getRandomItemFromCategory(CATEGORY_TOOLS), TASK_AMOUNTS[i]));
+                tasks.set(i, task);
+                EndfieldStoreMod.LOGGER.info("【调试】创建新任务 - player: {}, region: {}, index: {}, taskId: {}", data.getPlayerName(), region, i, task.getTaskId());
+            } else {
+                String oldTaskId = task.getTaskId();
+                task.fullReset(region, i);
+                EndfieldStoreMod.LOGGER.info("【调试】重置任务 - player: {}, region: {}, index: {}, oldTaskId: {}, newTaskId: {}", data.getPlayerName(), region, i, oldTaskId, task.getTaskId());
+            }
+            for (TaskCategory cat : task.getCategories()) {
+                if (cat != null) {
+                    cat.setNeedRefresh(false);
+                    cat.setLastUpdateTime(-1);
+                }
+            }
+        }
+
+        transferredRecordsLock.lock();
+        try {
+            // 不再从磁盘重新加载，直接使用内存中的数据
+            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
+            Iterator<TransferredRecord> iterator = targetList.iterator();
+            while (iterator.hasNext()) {
+                TransferredRecord record = iterator.next();
+                if (record.getAcceptedByUUID() != null && record.getAcceptedByUUID().equals(data.getPlayerId())) {
+                    EndfieldStoreMod.LOGGER.info("【调试】删除转委托记录 - player: {}, taskId: {}", data.getPlayerName(), record.getTaskId());
+                    iterator.remove();
+                }
+            }
+            saveTransferredRecordsToDisk(region);
+        } finally {
+            transferredRecordsLock.unlock();
+        }
+
+        data.setDirty(true);
+        sendPlayerDataUpdate(data.getPlayerId(), data);
+        savePlayerTaskData(data.getPlayerId());
+        EndfieldStoreMod.LOGGER.info("【调试】刷新完成 - player: {}, region: {}", data.getPlayerName(), region);
+    }
+
+    // ==================== 公共操作方法 ====================
+
+    public static void setCategoryAcceptedServer(UUID playerId, String playerName, int taskIndex, String category, boolean accepted) {
+        if (serverInstance == null) return;
+        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
+        if (data == null) return;
+        Task task = data.getTask(taskIndex);
+        if (task == null) return;
+        TaskCategory taskCategory = task.getCategory(category);
+        if (taskCategory == null) return;
+
+        if (accepted) {
+            taskCategory.setAccepted(true);
+            taskCategory.setFailed(false);
+            taskCategory.setLastUpdateTime(getCurrentTickTime());
+            task.setAcceptedBy(playerName);
+            data.markDirty();
+            ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
+            if (player != null) spawnKuaidiXiangAtPlayer(player, task, taskCategory, category, playerName);
+            EndfieldStoreMod.LOGGER.info("【调试】接取委托 - player: {}, taskIndex: {}, category: {}", playerName, taskIndex, category);
+        } else {
+            taskCategory.setAccepted(false);
+            taskCategory.setLastUpdateTime(-1);
+            task.setAcceptedBy("");
+            data.markDirty();
+            EndfieldStoreMod.LOGGER.info("【调试】取消接取委托 - player: {}, taskIndex: {}, category: {}", playerName, taskIndex, category);
+        }
+        savePlayerTaskData(playerId);
+        broadcastPlayerDataUpdate(playerId, playerName, data);
+    }
+
+    public static void setCategoryCompletedServer(UUID playerId, String playerName, int taskIndex, String category, boolean completed) {
+        if (serverInstance == null) return;
+        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
+        if (data == null) return;
+        Task task = data.getTask(taskIndex);
+        if (task == null) return;
+        TaskCategory taskCategory = task.getCategory(category);
+        if (taskCategory == null) return;
+
+        String region = task.getRegion();
+
+        if (completed) {
+            taskCategory.setCompleted(true);
+            taskCategory.setFailed(false);
+            data.markDirty();
+            broadcastPlayerDataUpdate(playerId, playerName, data);
+            task.checkAndUpdateCompletion();
+
+            EndfieldStoreMod.LOGGER.info("【调试】完成委托 - player: {}, taskIndex: {}, category: {}, region: {}", playerName, taskIndex, category, region);
+
+            checkAndRefreshOnCompletion(playerId, data, region);
+        }
+
+        savePlayerTaskData(playerId);
+    }
+
+    public static void setCategoryTransferredServer(UUID playerId, String playerName, int taskIndex, String category, boolean transferred) {
+        if (serverInstance == null) return;
+        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
+        if (data == null) return;
+        Task task = data.getTask(taskIndex);
+        if (task == null) return;
+        TaskCategory taskCategory = task.getCategory(category);
+        if (taskCategory == null) return;
+
+        String region = task.getRegion();
+        if (transferred) {
+            String taskKey = task.getTaskId() + "_" + category;
+            BlockPos boxPos = getBoxPosition(playerId, taskKey);
+            if (boxPos != null) {
+                Level level = serverInstance.overworld();
+                if (level != null) {
+                    level.destroyBlock(boxPos, false);
+                    removeBoxPosition(playerId, taskKey);
+                }
+            }
+            if (!taskCategory.isTransferred()) {
+                saveTransferredRecordSync(region, new TransferredRecord(
+                        playerId, playerName, task.getTaskId(), task.getReward(),
+                        task.getSender(), task.getRecipient(), category,
+                        taskCategory.getItemId(), taskCategory.getCount(), getCurrentTickTime()
+                ));
+            }
+            taskCategory.setTransferred(true);
+            taskCategory.setCompleted(false);
+            taskCategory.setFailed(false);
+            taskCategory.setLastUpdateTime(getCurrentTickTime());
+            data.markDirty();
+            broadcastTransferredRecordsUpdate(region);
+            EndfieldStoreMod.LOGGER.info("【调试】转交委托 - player: {}, taskIndex: {}, category: {}, region: {}", playerName, taskIndex, category, region);
+        }
+        savePlayerTaskData(playerId);
+        broadcastPlayerDataUpdate(playerId, playerName, data);
+        task.checkAndUpdateCompletion();
+    }
+
+    public static void setCategoryFailedServer(UUID playerId, String playerName, int taskIndex, String category, boolean failed) {
+        if (serverInstance == null) return;
+        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
+        if (data == null) return;
+        Task task = data.getTask(taskIndex);
+        if (task == null) return;
+        TaskCategory taskCategory = task.getCategory(category);
+        if (taskCategory == null) return;
+
+        if (failed) {
+            taskCategory.setFailed(true);
+            taskCategory.setCompleted(true);
+            taskCategory.setLastUpdateTime(-1);
+            data.markDirty();
+            broadcastPlayerDataUpdate(playerId, playerName, data);
+            task.checkAndUpdateCompletion();
+
+            EndfieldStoreMod.LOGGER.info("【调试】失败委托 - player: {}, taskIndex: {}, category: {}, region: {}", playerName, taskIndex, category, task.getRegion());
+        } else {
+            taskCategory.setFailed(false);
+            data.markDirty();
+        }
+
+        savePlayerTaskData(playerId);
+    }
+
+    public static void markTaskCategoryFailedByItem(String taskId, String itemId, ServerPlayer player) {
+        if (player == null) return;
+        UUID playerId = player.getUUID();
+        String playerName = player.getName().getString();
+        PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
+        if (data == null) return;
+
+        for (int taskIndex = 0; taskIndex < data.getTasks().size(); taskIndex++) {
+            Task task = data.getTask(taskIndex);
+            if (task != null && task.getTaskId().equals(taskId)) {
+                for (TaskCategory category : task.getCategories()) {
+                    if (category != null && category.getItemId().equals(itemId)) {
+                        category.setFailed(true);
+                        category.setCompleted(true);
+                        category.setLastUpdateTime(-1);
+                        data.markDirty();
+                        savePlayerTaskData(playerId);
+                        broadcastPlayerDataUpdate(playerId, playerName, data);
+                        task.checkAndUpdateCompletion();
+
+                        EndfieldStoreMod.LOGGER.info("【调试】物品失败标记 - player: {}, taskId: {}, itemId: {}, region: {}", playerName, taskId, itemId, task.getRegion());
+                        EndfieldStoreMod.LOGGER.info("【调试】委托物品标记为失败 - taskId: {}, itemId: {}, player: {}", taskId, itemId, playerName);
+                        return;
+                    }
+                }
+                break;
+            }
+        }
+    }
+
+    private static void broadcastPlayerDataUpdate(UUID playerId, String playerName, PlayerTaskData data) {
+        if (serverInstance == null) return;
+        TaskSyncPacket packet = new TaskSyncPacket(data, getCurrentTickTime());
+        for (ServerPlayer player : serverInstance.getPlayerList().getPlayers()) {
+            if (player != null && player.isAlive()) PacketDistributor.sendToPlayer(player, packet);
+        }
+        updateClientCache(playerId, playerName, data.toNBT());
+    }
+
+    private static void sendPlayerDataUpdate(UUID targetPlayerId, PlayerTaskData data) {
+        if (serverInstance == null || targetPlayerId == null || data == null) return;
+        ServerPlayer targetPlayer = serverInstance.getPlayerList().getPlayer(targetPlayerId);
+        if (targetPlayer != null && targetPlayer.isAlive()) {
+            PacketDistributor.sendToPlayer(targetPlayer, new TaskSyncPacket(data, getCurrentTickTime()));
+            updateClientCache(data.getPlayerId(), data.getPlayerName(), data.toNBT());
+        }
+    }
+
+    // ==================== 转委托相关 ====================
+
+    public static boolean acceptTransferredTask(UUID playerId, String playerName, String region,
+                                                UUID originalOwnerId, String originalOwnerName,
+                                                String taskId, String category) {
+        if (serverInstance == null) return false;
+        transferredRecordsLock.lock();
+        try {
+            // 不再从磁盘重新加载，直接使用内存中的数据
+            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
+            TransferredRecord foundRecord = null;
+            for (TransferredRecord record : targetList) {
+                if (record.getPlayerId().equals(originalOwnerId) && record.getTaskId().equals(taskId) &&
+                        record.getCategory().equals(category) && !record.isAccepted() && !record.isFailed()) {
+                    foundRecord = record;
+                    break;
+                }
+            }
+            if (foundRecord == null) return false;
+
+            long currentDay = getCurrentGameDay();
+            foundRecord.setAccepted(true);
+            foundRecord.setFailed(false);
+            foundRecord.setAcceptedBy(playerName);
+            foundRecord.setAcceptedByUUID(playerId);
+            foundRecord.setAcceptDay(currentDay);
+            saveTransferredRecordsToDisk(region);
+            broadcastTransferredRecordsUpdate(region);
+
+            EndfieldStoreMod.LOGGER.info("【调试】接受转委托 - player: {}, region: {}, taskId: {}, category: {}", playerName, region, taskId, category);
+
+            PlayerTaskData originalOwnerData = getPlayerTaskDataServer(originalOwnerId, originalOwnerName);
+            if (originalOwnerData != null) {
+                for (Task task : originalOwnerData.getTasks()) {
+                    if (task != null && task.getTaskId().equals(taskId) && task.getRegion().equals(region)) {
+                        TaskCategory taskCategory = task.getCategory(category);
+                        if (taskCategory != null) {
+                            taskCategory.setCompleted(true);
+                            taskCategory.setFailed(false);
+                            task.setCompleted(true);
+                            task.setAcceptedBy(playerName);
+                            originalOwnerData.markDirty();
+                        }
+                        break;
+                    }
+                }
+                savePlayerTaskData(originalOwnerId);
+                sendPlayerDataUpdate(originalOwnerId, originalOwnerData);
+                updateClientCache(originalOwnerId, originalOwnerName, originalOwnerData.toNBT());
+            }
+
+            PlayerTaskData acceptorData = getPlayerTaskDataServer(playerId, playerName);
+            if (acceptorData != null) {
+                int startIndex = "武陵".equals(region) ? 0 : 3;
+                List<Task> tasks = acceptorData.getTasks();
+                for (int i = startIndex; i < startIndex + 3 && i < tasks.size(); i++) {
+                    Task task = tasks.get(i);
+                    if (task != null && task.getTaskId().equals(taskId)) {
+                        TaskCategory taskCategory = task.getCategory(category);
+                        if (taskCategory != null) {
+                            taskCategory.setAccepted(true);
+                            taskCategory.setFailed(false);
+                            taskCategory.setTransferred(false);
+                            taskCategory.setCompleted(false);
+                            taskCategory.setLastUpdateTime(getCurrentTickTime());
+                            task.setCompleted(false);
+                            task.setAcceptedBy(playerName);
+                            acceptorData.markDirty();
+                            ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
+                            if (player != null) spawnKuaidiXiangAtPlayer(player, task, taskCategory, category, playerName);
+                        }
+                        break;
+                    }
+                }
+                savePlayerTaskData(playerId);
+                sendPlayerDataUpdate(playerId, acceptorData);
+            }
+            return true;
+        } finally { transferredRecordsLock.unlock(); }
+    }
+
+    public static void completeTransferredTask(UUID playerId, String playerName, String region,
+                                               UUID originalOwnerId, String originalOwnerName,
+                                               String taskId, String category) {
+        if (serverInstance == null) return;
+        transferredRecordsLock.lock();
+        try {
+            // 不再从磁盘重新加载，直接使用内存中的数据
+            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
+            TransferredRecord foundRecord = null;
+            for (TransferredRecord record : targetList) {
+                if (record.getPlayerId().equals(originalOwnerId) && record.getTaskId().equals(taskId) &&
+                        record.getCategory().equals(category) && record.isAccepted()) {
+                    foundRecord = record;
+                    break;
+                }
+            }
+            if (foundRecord == null) return;
+
+            foundRecord.setCompleted(true);
+            foundRecord.setFailed(false);
+            saveTransferredRecordsToDisk(region);
+            broadcastTransferredRecordsUpdate(region);
+
+            EndfieldStoreMod.LOGGER.info("【调试】完成转委托 - player: {}, region: {}, taskId: {}, category: {}", playerName, region, taskId, category);
+
+            PlayerTaskData acceptorData = getPlayerTaskDataServer(playerId, playerName);
+            if (acceptorData != null) {
+                for (Task task : acceptorData.getTasks()) {
+                    if (task != null && task.getTaskId().equals(taskId) && task.getRegion().equals(region)) {
+                        TaskCategory taskCategory = task.getCategory(category);
+                        if (taskCategory != null) {
+                            taskCategory.setCompleted(true);
+                            taskCategory.setFailed(false);
+                            acceptorData.markDirty();
+                        }
+                        break;
+                    }
+                }
+                savePlayerTaskData(playerId);
+                sendPlayerDataUpdate(playerId, acceptorData);
+                String taskKey = taskId + "_" + category;
+                BlockPos boxPos = getBoxPosition(playerId, taskKey);
+                if (boxPos != null) {
+                    ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
+                    if (player != null) destroyKuaidiXiangBox(player.serverLevel(), boxPos);
+                    removeBoxPosition(playerId, taskKey);
+                }
+            }
+        } finally { transferredRecordsLock.unlock(); }
+    }
+
+    public static void failTransferredTask(UUID playerId, String playerName, String region,
+                                           UUID originalOwnerId, String originalOwnerName,
+                                           String taskId, String category) {
+        if (serverInstance == null) return;
+        transferredRecordsLock.lock();
+        try {
+            // 不再从磁盘重新加载，直接使用内存中的数据
+            List<TransferredRecord> targetList = "武陵".equals(region) ? wulingTransferredRecords : sihaoTransferredRecords;
+            TransferredRecord foundRecord = null;
+            for (TransferredRecord record : targetList) {
+                if (record.getPlayerId().equals(originalOwnerId) && record.getTaskId().equals(taskId) &&
+                        record.getCategory().equals(category) && record.isAccepted() && !record.isCompleted() && !record.isFailed()) {
+                    foundRecord = record;
+                    break;
+                }
+            }
+            if (foundRecord == null) return;
+
+            foundRecord.setFailed(true);
+            foundRecord.setCompleted(true);
+            saveTransferredRecordsToDisk(region);
+            broadcastTransferredRecordsUpdate(region);
+
+            EndfieldStoreMod.LOGGER.info("【调试】失败转委托 - player: {}, region: {}, taskId: {}, category: {}", playerName, region, taskId, category);
+
+            PlayerTaskData acceptorData = getPlayerTaskDataServer(playerId, playerName);
+            if (acceptorData != null) {
+                for (Task task : acceptorData.getTasks()) {
+                    if (task != null && task.getTaskId().equals(taskId) && task.getRegion().equals(region)) {
+                        TaskCategory taskCategory = task.getCategory(category);
+                        if (taskCategory != null) {
+                            taskCategory.setFailed(true);
+                            taskCategory.setCompleted(true);
+                            acceptorData.markDirty();
+                        }
+                        break;
+                    }
+                }
+                savePlayerTaskData(playerId);
+                sendPlayerDataUpdate(playerId, acceptorData);
+                String taskKey = taskId + "_" + category;
+                BlockPos boxPos = getBoxPosition(playerId, taskKey);
+                if (boxPos != null) {
+                    ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
+                    if (player != null) destroyKuaidiXiangBox(player.serverLevel(), boxPos);
+                    removeBoxPosition(playerId, taskKey);
+                }
+            }
+        } finally { transferredRecordsLock.unlock(); }
+    }
+
+    // ==================== 文件操作 ====================
+
+    private static void resetRobotCountForNewDay(long newGameDay) {
+        if (trackedGameDayForRobot != newGameDay) {
+            wulingRobotCountToday = 0;
+            sihaoRobotCountToday = 0;
+            trackedGameDayForRobot = newGameDay;
+            EndfieldStoreMod.LOGGER.info("【调试】重置机器人计数 - newGameDay: {}", newGameDay);
+        }
+    }
+
+    private static void initializeFolders(MinecraftServer server) {
+        try {
+            Path worldPath = server.getWorldPath(LevelResource.ROOT);
+            tasksFolderPath = worldPath.resolve(TASK_SUBFOLDER);
+            Files.createDirectories(tasksFolderPath);
+            transferredFolderPath = worldPath.resolve(TRANSFERRED_SUBFOLDER);
+            Files.createDirectories(transferredFolderPath);
+        } catch (IOException e) { e.printStackTrace(); }
     }
 
     public static boolean savePlayerTaskData(UUID playerId) {
@@ -1634,6 +1564,7 @@ public class PlayerTaskDataManager {
             Files.createDirectories(playerFilePath.getParent());
             NbtIo.writeCompressed(root, playerFilePath);
             data.setDirty(false);
+            EndfieldStoreMod.LOGGER.info("【调试】保存玩家数据 - player: {}", data.getPlayerName());
             return true;
         } catch (IOException e) {
             e.printStackTrace();
@@ -1644,23 +1575,26 @@ public class PlayerTaskDataManager {
     private static void saveAllDirtyData() {
         for (UUID playerId : serverCache.keySet()) {
             PlayerTaskData data = serverCache.get(playerId);
-            if (data != null && data.isDirty()) savePlayerTaskData(playerId);
+            if (data != null && data.isDirty()) {
+                savePlayerTaskData(playerId);
+            }
         }
     }
 
-    private static void savePlayerTaskDataAsync(UUID playerId) {
-        CompletableFuture.runAsync(() -> { try { savePlayerTaskData(playerId); } catch (Exception e) { e.printStackTrace(); } }, getSaveExecutor());
-    }
-
-    private static void saveTransferredRecordAsync(String region, TransferredRecord record) {
+    private static void saveTransferredRecordSync(String region, TransferredRecord record) {
         if (record != null) {
             transferredRecordsLock.lock();
             try {
-                if ("武陵".equals(region)) wulingTransferredRecords.add(record);
-                else sihaoTransferredRecords.add(record);
-            } finally { transferredRecordsLock.unlock(); }
+                if ("武陵".equals(region)) {
+                    wulingTransferredRecords.add(record);
+                } else {
+                    sihaoTransferredRecords.add(record);
+                }
+                saveTransferredRecordsToDisk(region);
+            } finally {
+                transferredRecordsLock.unlock();
+            }
         }
-        CompletableFuture.runAsync(() -> { try { saveTransferredRecordsToDisk(region); } catch (Exception e) { e.printStackTrace(); } }, getSaveExecutor());
     }
 
     private static void saveTransferredRecordsToDisk(String region) {
@@ -1675,12 +1609,18 @@ public class PlayerTaskDataManager {
             root.put("records", recordsList);
             Files.createDirectories(filePath.getParent());
             NbtIo.writeCompressed(root, filePath);
-        } catch (IOException e) { e.printStackTrace();
-        } finally { transferredRecordsLock.unlock(); }
+            EndfieldStoreMod.LOGGER.info("【调试】保存转委托记录 - region: {}, count: {}", region, targetList.size());
+        } catch (IOException e) {
+            e.printStackTrace();
+        } finally {
+            transferredRecordsLock.unlock();
+        }
+        // 保存后广播更新
         broadcastTransferredRecordsUpdate(region);
     }
 
-    private static void loadTransferredRecords() {
+    // 只在服务器启动时调用一次，从磁盘加载数据到内存
+    private static void loadTransferredRecordsFromDisk() {
         if (transferredFolderPath == null) return;
         transferredRecordsLock.lock();
         try {
@@ -1691,7 +1631,10 @@ public class PlayerTaskDataManager {
                     if (root.contains("records")) {
                         ListTag recordsList = root.getList("records", 10);
                         wulingTransferredRecords.clear();
-                        for (int i = 0; i < recordsList.size(); i++) wulingTransferredRecords.add(TransferredRecord.fromNBT(recordsList.getCompound(i)));
+                        for (int i = 0; i < recordsList.size(); i++) {
+                            wulingTransferredRecords.add(TransferredRecord.fromNBT(recordsList.getCompound(i)));
+                        }
+                        EndfieldStoreMod.LOGGER.info("【调试】加载武陵转委托记录 - count: {}", wulingTransferredRecords.size());
                     }
                 } catch (IOException e) { e.printStackTrace(); }
             }
@@ -1702,7 +1645,10 @@ public class PlayerTaskDataManager {
                     if (root.contains("records")) {
                         ListTag recordsList = root.getList("records", 10);
                         sihaoTransferredRecords.clear();
-                        for (int i = 0; i < recordsList.size(); i++) sihaoTransferredRecords.add(TransferredRecord.fromNBT(recordsList.getCompound(i)));
+                        for (int i = 0; i < recordsList.size(); i++) {
+                            sihaoTransferredRecords.add(TransferredRecord.fromNBT(recordsList.getCompound(i)));
+                        }
+                        EndfieldStoreMod.LOGGER.info("【调试】加载四号谷地转委托记录 - count: {}", sihaoTransferredRecords.size());
                     }
                 } catch (IOException e) { e.printStackTrace(); }
             }
@@ -1710,6 +1656,7 @@ public class PlayerTaskDataManager {
     }
 
     public static void clearClientCache() { clientCache.clear(); }
+
     public static void clearTransferredCache() {
         transferredRecordsLock.lock();
         try {
@@ -1717,6 +1664,7 @@ public class PlayerTaskDataManager {
             sihaoTransferredRecords.clear();
         } finally { transferredRecordsLock.unlock(); }
     }
+
     public static void clearAllCaches() {
         clientCache.clear();
         clientTransferredCache.clear();
@@ -1727,5 +1675,93 @@ public class PlayerTaskDataManager {
         } finally { transferredRecordsLock.unlock(); }
         serverCache.clear();
         playerTaskBoxPositions.clear();
+    }
+
+    // ==================== 事件订阅 ====================
+
+    @SubscribeEvent
+    public static void onServerStarting(ServerStartingEvent event) {
+        serverInstance = event.getServer();
+        initializeFolders(serverInstance);
+        if (serverInstance != null) {
+            currentGameDay = serverInstance.overworld().getDayTime() / TICKS_PER_DAY;
+            resetRobotCountForNewDay(currentGameDay);
+            // 服务器启动时从磁盘加载转委托记录到内存
+            loadTransferredRecordsFromDisk();
+            EndfieldStoreMod.LOGGER.info("【调试】服务器启动 - currentGameDay: {}", currentGameDay);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopping(ServerStoppingEvent event) {
+        saveAllDirtyData();
+        serverInstance = null;
+        EndfieldStoreMod.LOGGER.info("【调试】服务器停止");
+    }
+
+    @SubscribeEvent
+    public static void onLevelLoad(LevelEvent.Load event) {
+        if (event.getLevel().isClientSide()) return;
+        if (serverInstance != null) {
+            Path worldPath = serverInstance.getWorldPath(LevelResource.ROOT);
+            transferredFolderPath = worldPath.resolve(TRANSFERRED_SUBFOLDER);
+            try { Files.createDirectories(transferredFolderPath); } catch (IOException e) { e.printStackTrace(); }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        if (serverInstance == null) return;
+        if (event.getEntity() instanceof ServerPlayer player) {
+            UUID playerId = player.getUUID();
+            String playerName = player.getName().getString();
+            try {
+                PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
+                long currentDay = getCurrentGameDay();
+
+                boolean hasAnyWuling = false, hasAnySihao = false;
+                for (Task task : data.getTasks()) {
+                    if (task != null) {
+                        if ("武陵".equals(task.getRegion())) hasAnyWuling = true;
+                        if ("四号谷地".equals(task.getRegion())) hasAnySihao = true;
+                    }
+                }
+                if (!hasAnyWuling) refreshWulingRegion(data, currentDay);
+                if (!hasAnySihao) refreshSihaoRegion(data, currentDay);
+
+                PacketDistributor.sendToPlayer(player, new TaskSyncPacket(data, getCurrentTickTime()));
+                updateClientCache(playerId, playerName, data.toNBT());
+                syncDispatchDataToClient(playerId);
+                EndfieldStoreMod.LOGGER.info("【调试】玩家登录 - player: {}, currentGameDay: {}", playerName, currentDay);
+            } catch (Exception e) { e.printStackTrace(); }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+        UUID playerId = event.getEntity().getUUID();
+        try {
+            savePlayerTaskData(playerId);
+            serverCache.remove(playerId);
+            playerTaskBoxPositions.remove(playerId);
+            EndfieldStoreMod.LOGGER.info("【调试】玩家退出 - playerId: {}", playerId);
+        } catch (Exception e) { e.printStackTrace(); }
+    }
+
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (serverInstance == null) return;
+
+        tickCounter++;
+        if (tickCounter >= CHECK_INTERVAL) {
+            tickCounter = 0;
+            try { checkDayChange(); } catch (Exception e) { e.printStackTrace(); }
+        }
+
+        timeoutCheckCounter++;
+        if (timeoutCheckCounter >= TIMEOUT_CHECK_INTERVAL) {
+            timeoutCheckCounter = 0;
+            try { checkAllTimeouts(); } catch (Exception e) { e.printStackTrace(); }
+        }
     }
 }
