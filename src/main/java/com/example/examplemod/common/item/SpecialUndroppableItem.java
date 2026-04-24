@@ -285,26 +285,41 @@ public class SpecialUndroppableItem extends Item {
     }
 
     /**
-     * 其他类型的传送（指令、Spawn等），扣除当前生命值的25%
-     */
-    @SubscribeEvent
-    public static void onEntityTeleport(EntityTeleportEvent event) {
-        if (!(event.getEntity() instanceof Player player)) {
-            return;
-        }
-        if (player.level().isClientSide) return;
-
-        damageItemByPercent(player, 0.25f);
-    }
-
-    /**
-     * 玩家改变维度时（下界、末地传送门等），扣除当前生命值的25%
+     * 玩家改变维度时，如果目标维度是虚空维度则不扣除生命值
+     * godown 命令传送到虚空维度会触发此事件
      */
     @SubscribeEvent
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
         Player player = event.getEntity();
         if (player.level().isClientSide) return;
 
+        // 获取目标维度
+        ResourceLocation targetDimension = event.getTo().location();
+
+        // 如果目标维度是虚空维度，则不扣除生命值
+        if (targetDimension.equals(ResourceLocation.parse("endfieldstore:void_world"))) {
+            return;
+        }
+
+        damageItemByPercent(player, 0.25f);
+    }
+
+    /**
+     * 其他类型的传送（不包括末影珍珠和紫颂果），扣除当前生命值的25%
+     * 注意：godown命令会触发此事件，但由于无法获取目标维度，所以保留此事件用于非维度变化的传送
+     */
+    @SubscribeEvent
+    public static void onEntityTeleport(EntityTeleportEvent event) {
+        // 排除已经单独处理的末影珍珠和紫颂果事件
+        if (event instanceof EntityTeleportEvent.EnderPearl) return;
+        if (event instanceof EntityTeleportEvent.ChorusFruit) return;
+
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (player.level().isClientSide) return;
+
+        // 对于不改变维度的传送（如原地传送），正常扣除生命值
         damageItemByPercent(player, 0.25f);
     }
 

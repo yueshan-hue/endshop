@@ -207,7 +207,7 @@ public class CityNavigationGUI extends Screen {
             // 关闭GUI
             Minecraft.getInstance().setScreen(null);
             // 使用 godown 命令传送到科技主城
-            executeCommand("godown endfieldstore:void_world 0 67 0");
+            executeCommand("godown endfieldstore:void_world 0 66 0");
             return true;
         }
 
