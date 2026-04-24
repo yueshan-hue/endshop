@@ -1421,6 +1421,21 @@ public class PlayerTaskDataManager {
 
             PlayerTaskData acceptorData = getPlayerTaskDataServer(playerId, playerName);
             if (acceptorData != null) {
+                int reward = foundRecord.getReward();
+                int dispatchAmount = (int) Math.round(reward * 0.7);
+                if (dispatchAmount > 0) {
+                    ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
+                    if (player != null) {
+                        DispatchScrollSystem system = DispatchScrollSystem.getInstance();
+                        if ("武陵".equals(region)) {
+                            system.addWuling(player, dispatchAmount);
+                        } else {
+                            system.addSihao(player, dispatchAmount);
+                        }
+                        syncDispatchDataToClient(playerId);
+                    }
+                }
+
                 for (Task task : acceptorData.getTasks()) {
                     if (task != null && task.getTaskId().equals(taskId) && task.getRegion().equals(region)) {
                         TaskCategory taskCategory = task.getCategory(category);

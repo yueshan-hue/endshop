@@ -25,14 +25,16 @@ public class ModEntities {
                             .build("arc2000"));
 
     // 注册 PickupEntity (皮卡)
+    /*
     public static final Supplier<EntityType<PickupEntity>> PICKUP =
             ENTITY_TYPES.register("pickup",
                     () -> EntityType.Builder.<PickupEntity>of(PickupEntity::new, MobCategory.MISC)
                             .sized(3.0F, 2.0F)
                             .clientTrackingRange(10)
                             .build("pickup"));
+                            */
 
-    // 注：CourierEntity 已删除
+
 
     @EventBusSubscriber(modid = EndfieldStoreMod.MODID, bus = EventBusSubscriber.Bus.MOD)
     public static class ModEvents {
@@ -57,10 +59,10 @@ public class ModEntities {
             EndfieldStoreMod.LOGGER.info("Arc2000Entity 渲染器注册成功！");
 
             // 注册皮卡的渲染器
+            /*
             event.registerEntityRenderer(PICKUP.get(), PickupEntity.PickupRenderer::new);
             EndfieldStoreMod.LOGGER.info("PickupEntity 渲染器注册成功！");
-
-            // 注：CourierEntity 渲染器已删除
+             */
         }
     }
 }
