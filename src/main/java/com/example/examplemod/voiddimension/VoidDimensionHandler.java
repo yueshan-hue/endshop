@@ -21,44 +21,75 @@ import java.util.Set;
 @EventBusSubscriber(modid = EndfieldStoreMod.MODID)
 public class VoidDimensionHandler {
 
-    private static final String DIMENSION_NAME = "void_world";
-    private static final ResourceLocation DIMENSION_ID =
-            ResourceLocation.fromNamespaceAndPath(EndfieldStoreMod.MODID, DIMENSION_NAME);
+    // 虚空维度
+    private static final String VOID_DIMENSION_NAME = "void_world";
+    private static final ResourceLocation VOID_DIMENSION_ID =
+            ResourceLocation.fromNamespaceAndPath(EndfieldStoreMod.MODID, VOID_DIMENSION_NAME);
     private static final ResourceKey<Level> VOID_DIMENSION_KEY =
-            ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, DIMENSION_ID);
-    private static final String DIMENSION_PATH = "dimensions/endfieldstore/void_world";
+            ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, VOID_DIMENSION_ID);
+    private static final String VOID_DIMENSION_PATH = "dimensions/endfieldstore/void_world";
+
+    // 太空维度
+    private static final String SPACE_DIMENSION_NAME = "space";
+    private static final ResourceLocation SPACE_DIMENSION_ID =
+            ResourceLocation.fromNamespaceAndPath(EndfieldStoreMod.MODID, SPACE_DIMENSION_NAME);
+    private static final ResourceKey<Level> SPACE_DIMENSION_KEY =
+            ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, SPACE_DIMENSION_ID);
+    private static final String SPACE_DIMENSION_PATH = "dimensions/endfieldstore/space";
+
     private static final Set<String> copiedWorlds = new HashSet<>();
 
     @SubscribeEvent
     public static void onEntityTravelToDimension(EntityTravelToDimensionEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        if (!event.getDimension().location().equals(DIMENSION_ID)) return;
+
+        ResourceLocation targetDim = event.getDimension().location();
+
+        // 判断是虚空维度还是太空维度
+        String dimensionName = null;
+        String dimensionPath = null;
+        ResourceKey<Level> dimensionKey = null;
+
+        if (targetDim.equals(VOID_DIMENSION_ID)) {
+            dimensionName = VOID_DIMENSION_NAME;
+            dimensionPath = VOID_DIMENSION_PATH;
+            dimensionKey = VOID_DIMENSION_KEY;
+        } else if (targetDim.equals(SPACE_DIMENSION_ID)) {
+            dimensionName = SPACE_DIMENSION_NAME;
+            dimensionPath = SPACE_DIMENSION_PATH;
+            dimensionKey = SPACE_DIMENSION_KEY;
+        } else {
+            return; // 不是我们的维度，忽略
+        }
 
         MinecraftServer server = player.server;
         String worldIdentifier = server.getWorldPath(LevelResource.ROOT).toString();
 
-        if (copiedWorlds.contains(worldIdentifier)) return;
+        if (copiedWorlds.contains(worldIdentifier + "_" + dimensionName)) return;
 
-        ServerLevel voidLevel = server.getLevel(VOID_DIMENSION_KEY);
-        if (voidLevel == null) return;
+        ServerLevel targetLevel = server.getLevel(dimensionKey);
+        if (targetLevel == null) return;
 
-        Path dimensionRootPath = voidLevel.getServer().getWorldPath(LevelResource.ROOT)
-                .resolve(DIMENSION_PATH);
+        Path dimensionRootPath = targetLevel.getServer().getWorldPath(LevelResource.ROOT)
+                .resolve(dimensionPath);
 
-        if (copyDimensionFiles(dimensionRootPath)) {
-            copiedWorlds.add(worldIdentifier);
+        if (copyDimensionFiles(dimensionRootPath, dimensionName)) {
+            copiedWorlds.add(worldIdentifier + "_" + dimensionName);
         }
     }
 
-    private static boolean copyDimensionFiles(Path dimensionRootPath) {
+    private static boolean copyDimensionFiles(Path dimensionRootPath, String dimensionName) {
         try {
             Files.createDirectories(dimensionRootPath);
 
             String modId = EndfieldStoreMod.MODID;
-            String sourceDir = "/data/" + modId + "/dimension/void_world/";
+            String sourceDir = "/data/" + modId + "/dimension/" + dimensionName + "/";
 
             var modResource = VoidDimensionHandler.class.getResource(sourceDir);
-            if (modResource == null) return false;
+            if (modResource == null) {
+                System.out.println("!!! 找不到资源: " + sourceDir + " !!!");
+                return false;
+            }
 
             Path sourcePath;
             if (modResource.getProtocol().equals("jar")) {
@@ -72,9 +103,11 @@ public class VoidDimensionHandler {
                 copyAllFiles(sourcePath, dimensionRootPath);
             }
 
+            System.out.println("!!! 已复制 " + dimensionName + " 维度文件 !!!");
             return true;
 
         } catch (Exception e) {
+            System.out.println("!!! 复制 " + dimensionName + " 维度文件失败: " + e.getMessage() + " !!!");
             return false;
         }
     }
@@ -100,15 +133,29 @@ public class VoidDimensionHandler {
         });
     }
 
+    // 传送到虚空维度
     public static void teleportToVoid(ServerPlayer player) {
         if (player == null) return;
         player.server.getCommands().performPrefixedCommand(
                 player.server.createCommandSourceStack(),
-                "execute in " + DIMENSION_ID + " run tp " + player.getName().getString() + " 0 100 0"
+                "execute in " + VOID_DIMENSION_ID + " run tp " + player.getName().getString() + " 0 100 0"
+        );
+    }
+
+    // 传送到太空维度
+    public static void teleportToSpace(ServerPlayer player) {
+        if (player == null) return;
+        player.server.getCommands().performPrefixedCommand(
+                player.server.createCommandSourceStack(),
+                "execute in " + SPACE_DIMENSION_ID + " run tp " + player.getName().getString() + " 0 100 0"
         );
     }
 
     public static boolean isInVoid(Level level) {
-        return level != null && level.dimension().location().equals(DIMENSION_ID);
+        return level != null && level.dimension().location().equals(VOID_DIMENSION_ID);
+    }
+
+    public static boolean isInSpace(Level level) {
+        return level != null && level.dimension().location().equals(SPACE_DIMENSION_ID);
     }
 }

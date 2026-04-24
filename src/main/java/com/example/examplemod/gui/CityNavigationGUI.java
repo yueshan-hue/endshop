@@ -116,14 +116,14 @@ public class CityNavigationGUI extends Screen {
         boolean techCityHovered = mouseX >= techCityButtonX && mouseX < techCityButtonX + techCityButtonWidth &&
                 mouseY >= techCityButtonY && mouseY < techCityButtonY + techCityButtonHeight;
 
-        int techCityBgColor = techCityHovered ? 0xFF4A90E2 : 0xFFA0A0A0;
+        int techCityBgColor = techCityHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
         guiGraphics.fill(techCityButtonX, techCityButtonY,
                 techCityButtonX + techCityButtonWidth, techCityButtonY + techCityButtonHeight,
                 techCityBgColor);
         guiGraphics.renderOutline(techCityButtonX, techCityButtonY, techCityButtonWidth, techCityButtonHeight, 0xFF808080);
 
         String techCityText = "科技主城1";
-        int techCityTextColor = techCityHovered ? 0xFFFFFFFF : 0x333333;
+        int techCityTextColor = techCityHovered ? 0x333333 : 0x333333;
         int techCityTextX = techCityButtonX + (techCityButtonWidth - this.font.width(techCityText)) / 2;
         int techCityTextY = techCityButtonY + (techCityButtonHeight - 9) / 2;
         guiGraphics.drawString(this.font, techCityText, techCityTextX, techCityTextY, techCityTextColor, false);
@@ -137,17 +137,38 @@ public class CityNavigationGUI extends Screen {
         boolean newBuildingHovered = mouseX >= newBuildingButtonX && mouseX < newBuildingButtonX + newBuildingButtonWidth &&
                 mouseY >= newBuildingButtonY && mouseY < newBuildingButtonY + newBuildingButtonHeight;
 
-        int newBuildingBgColor = newBuildingHovered ? 0xFF50C878 : 0xFFA0A0A0;
+        int newBuildingBgColor = newBuildingHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
         guiGraphics.fill(newBuildingButtonX, newBuildingButtonY,
                 newBuildingButtonX + newBuildingButtonWidth, newBuildingButtonY + newBuildingButtonHeight,
                 newBuildingBgColor);
         guiGraphics.renderOutline(newBuildingButtonX, newBuildingButtonY, newBuildingButtonWidth, newBuildingButtonHeight, 0xFF808080);
 
         String newBuildingText = "太空基地";
-        int newBuildingTextColor = newBuildingHovered ? 0xFFFFFFFF : 0x333333;
+        int newBuildingTextColor = newBuildingHovered ? 0x333333 : 0x333333;
         int newBuildingTextX = newBuildingButtonX + (newBuildingButtonWidth - this.font.width(newBuildingText)) / 2;
         int newBuildingTextY = newBuildingButtonY + (newBuildingButtonHeight - 9) / 2;
         guiGraphics.drawString(this.font, newBuildingText, newBuildingTextX, newBuildingTextY, newBuildingTextColor, false);
+
+        // 第四空间站按钮
+        int fourthSpaceStationY = newBuildingButtonY + newBuildingButtonHeight + 5;
+        int fourthSpaceStationWidth = panelWidth - 10;
+        int fourthSpaceStationHeight = 20;
+        int fourthSpaceStationX = panelX + 5;
+
+        boolean fourthSpaceStationHovered = mouseX >= fourthSpaceStationX && mouseX < fourthSpaceStationX + fourthSpaceStationWidth &&
+                mouseY >= fourthSpaceStationY && mouseY < fourthSpaceStationY + fourthSpaceStationHeight;
+
+        int fourthSpaceStationBgColor = fourthSpaceStationHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
+        guiGraphics.fill(fourthSpaceStationX, fourthSpaceStationY,
+                fourthSpaceStationX + fourthSpaceStationWidth, fourthSpaceStationY + fourthSpaceStationHeight,
+                fourthSpaceStationBgColor);
+        guiGraphics.renderOutline(fourthSpaceStationX, fourthSpaceStationY, fourthSpaceStationWidth, fourthSpaceStationHeight, 0xFF808080);
+
+        String fourthSpaceStationText = "第四空间站";
+        int fourthSpaceStationTextColor = fourthSpaceStationHovered ? 0x333333 : 0x333333;
+        int fourthSpaceStationTextX = fourthSpaceStationX + (fourthSpaceStationWidth - this.font.width(fourthSpaceStationText)) / 2;
+        int fourthSpaceStationTextY = fourthSpaceStationY + (fourthSpaceStationHeight - 9) / 2;
+        guiGraphics.drawString(this.font, fourthSpaceStationText, fourthSpaceStationTextX, fourthSpaceStationTextY, fourthSpaceStationTextColor, false);
 
         pose.popPose();
     }
@@ -187,6 +208,7 @@ public class CityNavigationGUI extends Screen {
                 mouseY >= returnBtnY && mouseY < returnBtnY + returnBtnHeight;
 
         if (clickedReturn && button == 0) {
+            // 直接调用传送方法，让传送方法自己处理文件存在性检查和删除
             teleportToLastPosition();
             return true;
         }
@@ -229,6 +251,22 @@ public class CityNavigationGUI extends Screen {
             Minecraft.getInstance().setScreen(null);
             // 使用 godown 命令传送到太空基地入口 (坐标 2300, 4, 280)
             executeCommand("godown endfieldstore:void_world 2300 4 280");
+            return true;
+        }
+
+        // 第四空间站按钮点击处理（暂不加传送指令）
+        int fourthSpaceStationY = newBuildingButtonY + newBuildingButtonHeight + 5;
+        int fourthSpaceStationWidth = panelWidth - 10;
+        int fourthSpaceStationHeight = 20;
+        int fourthSpaceStationX = panelX + 5;
+
+        boolean clickedFourthSpaceStation = mouseX >= fourthSpaceStationX && mouseX < fourthSpaceStationX + fourthSpaceStationWidth &&
+                mouseY >= fourthSpaceStationY && mouseY < fourthSpaceStationY + fourthSpaceStationHeight;
+
+        if (clickedFourthSpaceStation && button == 0) {
+            // TODO: 第四空间站传送功能待添加
+            // 关闭GUI
+            Minecraft.getInstance().setScreen(null);
             return true;
         }
 
@@ -303,33 +341,38 @@ public class CityNavigationGUI extends Screen {
         File dataFile = worldPath.resolve(LAST_POSITION_FILE).toFile();
 
         if (!dataFile.exists()) {
-            player.sendSystemMessage(Component.literal("§c没有记录的原位置"));
             return;
         }
 
+        String dimension = null;
+        double x = 0, y = 0, z = 0;
+        float yaw = 0, pitch = 0;
+
         try (DataInputStream dis = new DataInputStream(new FileInputStream(dataFile))) {
-            String dimension = dis.readUTF();
-            double x = dis.readDouble();
-            double y = dis.readDouble();
-            double z = dis.readDouble();
-            float yaw = dis.readFloat();
-            float pitch = dis.readFloat();
-
-            // 关闭GUI
-            Minecraft.getInstance().setScreen(null);
-
-            // 使用 godown 命令返回原位置
-            String command = String.format("godown %s %.0f %.0f %.0f",
-                    dimension, x, y, z);
-            executeCommand(command);
-
-            // 设置视角方向
-            player.setYRot(yaw);
-            player.setXRot(pitch);
+            dimension = dis.readUTF();
+            x = dis.readDouble();
+            y = dis.readDouble();
+            z = dis.readDouble();
+            yaw = dis.readFloat();
+            pitch = dis.readFloat();
         } catch (IOException e) {
             e.printStackTrace();
-            player.sendSystemMessage(Component.literal("§c读取位置记录失败"));
+            return;
         }
+
+        // 先删除文件，防止重复点击
+        dataFile.delete();
+
+        // 关闭GUI
+        Minecraft.getInstance().setScreen(null);
+
+        // 设置视角方向
+        player.setYRot(yaw);
+        player.setXRot(pitch);
+
+        // 使用 godown 命令返回原位置
+        String command = String.format("godown %s %.0f %.0f %.0f", dimension, x, y, z);
+        executeCommand(command);
     }
 
     private void executeCommand(String command) {
