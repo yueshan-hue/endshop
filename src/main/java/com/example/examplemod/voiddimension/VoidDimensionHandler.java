@@ -37,6 +37,14 @@ public class VoidDimensionHandler {
             ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, SPACE_DIMENSION_ID);
     private static final String SPACE_DIMENSION_PATH = "dimensions/endfieldstore/space";
 
+    // 武陵城维度
+    private static final String WULING_CITY_DIMENSION_NAME = "wuling_city";
+    private static final ResourceLocation WULING_CITY_DIMENSION_ID =
+            ResourceLocation.fromNamespaceAndPath(EndfieldStoreMod.MODID, WULING_CITY_DIMENSION_NAME);
+    private static final ResourceKey<Level> WULING_CITY_DIMENSION_KEY =
+            ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, WULING_CITY_DIMENSION_ID);
+    private static final String WULING_CITY_DIMENSION_PATH = "dimensions/endfieldstore/wuling_city";
+
     private static final Set<String> copiedWorlds = new HashSet<>();
 
     @SubscribeEvent
@@ -45,7 +53,7 @@ public class VoidDimensionHandler {
 
         ResourceLocation targetDim = event.getDimension().location();
 
-        // 判断是虚空维度还是太空维度
+        // 判断是哪个维度
         String dimensionName = null;
         String dimensionPath = null;
         ResourceKey<Level> dimensionKey = null;
@@ -58,6 +66,10 @@ public class VoidDimensionHandler {
             dimensionName = SPACE_DIMENSION_NAME;
             dimensionPath = SPACE_DIMENSION_PATH;
             dimensionKey = SPACE_DIMENSION_KEY;
+        } else if (targetDim.equals(WULING_CITY_DIMENSION_ID)) {
+            dimensionName = WULING_CITY_DIMENSION_NAME;
+            dimensionPath = WULING_CITY_DIMENSION_PATH;
+            dimensionKey = WULING_CITY_DIMENSION_KEY;
         } else {
             return; // 不是我们的维度，忽略
         }
@@ -151,11 +163,24 @@ public class VoidDimensionHandler {
         );
     }
 
+    // 传送到武陵城维度
+    public static void teleportToWulingCity(ServerPlayer player) {
+        if (player == null) return;
+        player.server.getCommands().performPrefixedCommand(
+                player.server.createCommandSourceStack(),
+                "execute in " + WULING_CITY_DIMENSION_ID + " run tp " + player.getName().getString() + " 0 100 0"
+        );
+    }
+
     public static boolean isInVoid(Level level) {
         return level != null && level.dimension().location().equals(VOID_DIMENSION_ID);
     }
 
     public static boolean isInSpace(Level level) {
         return level != null && level.dimension().location().equals(SPACE_DIMENSION_ID);
+    }
+
+    public static boolean isInWulingCity(Level level) {
+        return level != null && level.dimension().location().equals(WULING_CITY_DIMENSION_ID);
     }
 }

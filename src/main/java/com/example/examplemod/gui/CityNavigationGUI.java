@@ -170,6 +170,27 @@ public class CityNavigationGUI extends Screen {
         int fourthSpaceStationTextY = fourthSpaceStationY + (fourthSpaceStationHeight - 9) / 2;
         guiGraphics.drawString(this.font, fourthSpaceStationText, fourthSpaceStationTextX, fourthSpaceStationTextY, fourthSpaceStationTextColor, false);
 
+        // 武陵城按钮
+        int wulingCityY = fourthSpaceStationY + fourthSpaceStationHeight + 5;
+        int wulingCityWidth = panelWidth - 10;
+        int wulingCityHeight = 20;
+        int wulingCityX = panelX + 5;
+
+        boolean wulingCityHovered = mouseX >= wulingCityX && mouseX < wulingCityX + wulingCityWidth &&
+                mouseY >= wulingCityY && mouseY < wulingCityY + wulingCityHeight;
+
+        int wulingCityBgColor = wulingCityHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
+        guiGraphics.fill(wulingCityX, wulingCityY,
+                wulingCityX + wulingCityWidth, wulingCityY + wulingCityHeight,
+                wulingCityBgColor);
+        guiGraphics.renderOutline(wulingCityX, wulingCityY, wulingCityWidth, wulingCityHeight, 0xFF808080);
+
+        String wulingCityText = "武陵城";
+        int wulingCityTextColor = wulingCityHovered ? 0x333333 : 0x333333;
+        int wulingCityTextX = wulingCityX + (wulingCityWidth - this.font.width(wulingCityText)) / 2;
+        int wulingCityTextY = wulingCityY + (wulingCityHeight - 9) / 2;
+        guiGraphics.drawString(this.font, wulingCityText, wulingCityTextX, wulingCityTextY, wulingCityTextColor, false);
+
         pose.popPose();
     }
 
@@ -265,6 +286,22 @@ public class CityNavigationGUI extends Screen {
 
         if (clickedFourthSpaceStation && button == 0) {
             // TODO: 第四空间站传送功能待添加
+            // 关闭GUI
+            Minecraft.getInstance().setScreen(null);
+            return true;
+        }
+
+        // 武陵城按钮点击处理（暂不加传送指令）
+        int wulingCityY = fourthSpaceStationY + fourthSpaceStationHeight + 5;
+        int wulingCityWidth = panelWidth - 10;
+        int wulingCityHeight = 20;
+        int wulingCityX = panelX + 5;
+
+        boolean clickedWulingCity = mouseX >= wulingCityX && mouseX < wulingCityX + wulingCityWidth &&
+                mouseY >= wulingCityY && mouseY < wulingCityY + wulingCityHeight;
+
+        if (clickedWulingCity && button == 0) {
+            // TODO: 武陵城传送功能待添加
             // 关闭GUI
             Minecraft.getInstance().setScreen(null);
             return true;
