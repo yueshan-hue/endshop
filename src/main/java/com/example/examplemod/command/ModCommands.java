@@ -1459,6 +1459,12 @@ public class ModCommands {
         builder.suggest("minecraft:overworld");
         builder.suggest("minecraft:the_nether");
         builder.suggest("minecraft:the_end");
+
+        // 自定义维度
+        builder.suggest("endfieldstore:void_world");
+        builder.suggest("endfieldstore:space");
+        builder.suggest("endfieldstore:wuling_city");
+
         return builder.buildFuture();
     }
 
@@ -1489,8 +1495,6 @@ public class ModCommands {
 
             ServerPlayer player = source.getPlayerOrException();
             player.teleportTo(targetLevel, pos.x, pos.y, pos.z, player.getYRot(), player.getXRot());
-
-            source.sendSuccess(() -> Component.literal("§a已传送到 " + dimensionId + " 的 " + x + ", " + y + ", " + z), true);
             return 1;
 
         } catch (Exception e) {

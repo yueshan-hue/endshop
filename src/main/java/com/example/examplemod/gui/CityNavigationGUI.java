@@ -275,7 +275,7 @@ public class CityNavigationGUI extends Screen {
             return true;
         }
 
-        // 第四空间站按钮点击处理（暂不加传送指令）
+        // 第四空间站按钮点击处理
         int fourthSpaceStationY = newBuildingButtonY + newBuildingButtonHeight + 5;
         int fourthSpaceStationWidth = panelWidth - 10;
         int fourthSpaceStationHeight = 20;
@@ -285,13 +285,18 @@ public class CityNavigationGUI extends Screen {
                 mouseY >= fourthSpaceStationY && mouseY < fourthSpaceStationY + fourthSpaceStationHeight;
 
         if (clickedFourthSpaceStation && button == 0) {
-            // TODO: 第四空间站传送功能待添加
+            // 检查是否在虚空维度，只有在原版维度才保存位置
+            if (!isInVoidWorld()) {
+                saveCurrentPosition();
+            }
             // 关闭GUI
             Minecraft.getInstance().setScreen(null);
+            // 传送到第四空间站
+            executeCommand("godown endfieldstore:space 128 158 19");
             return true;
         }
 
-        // 武陵城按钮点击处理（暂不加传送指令）
+        // 武陵城按钮点击处理
         int wulingCityY = fourthSpaceStationY + fourthSpaceStationHeight + 5;
         int wulingCityWidth = panelWidth - 10;
         int wulingCityHeight = 20;
@@ -301,14 +306,40 @@ public class CityNavigationGUI extends Screen {
                 mouseY >= wulingCityY && mouseY < wulingCityY + wulingCityHeight;
 
         if (clickedWulingCity && button == 0) {
-            // TODO: 武陵城传送功能待添加
+            // 检查是否在虚空维度，只有在原版维度才保存位置
+            if (!isInVoidWorld()) {
+                saveCurrentPosition();
+            }
             // 关闭GUI
             Minecraft.getInstance().setScreen(null);
+            // 先传送
+            executeCommand("godown endfieldstore:wuling_city 256 67 -256");
+            // 延迟发送聊天框提示（等待传送完成）
+            sendDelayedChatMessage("§d✨ 地图作者：芦笋呦 ✨");
             return true;
         }
 
         return false;
     }
+
+    private void sendDelayedChatMessage(String message) {
+        new Thread(() -> {
+            try {
+                // 等待传送完成（通常需要0.5-1秒）
+                Thread.sleep(1000);
+                Minecraft.getInstance().execute(() -> {
+                    if (Minecraft.getInstance().player != null) {
+                        Minecraft.getInstance().player.displayClientMessage(
+                                Component.literal(message), false
+                        );
+                    }
+                });
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        }).start();
+    }
+
 
     /**
      * 检查玩家是否在虚空维度
