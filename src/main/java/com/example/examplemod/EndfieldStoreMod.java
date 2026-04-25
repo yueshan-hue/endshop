@@ -4,6 +4,7 @@ import com.example.examplemod.command.ModCommands;
 import com.example.examplemod.common.block.ZhongmodiDitaiBlock;
 import com.example.examplemod.common.item.ModCreativeTabs;
 import com.example.examplemod.common.item.ModItems;
+import com.example.examplemod.data.ModConfig;
 import com.example.examplemod.data.PlayerTaskDataManager;
 import com.example.examplemod.data.WorldDataInitializer;
 import com.example.examplemod.entity.ModEntities;
@@ -124,6 +125,7 @@ public class EndfieldStoreMod {
         NeoForge.EVENT_BUS.addListener(EntityInteractHandler::onEntityInteract);
         NeoForge.EVENT_BUS.register(WorldDataInitializer.class);
         NeoForge.EVENT_BUS.register(PlayerTaskDataManager.class);
+        ModConfig.register(modContainer);
 
         LOGGER.info("ExampleMod 初始化完成");
         System.out.println("!!! ExampleMod 初始化完成 !!!");
