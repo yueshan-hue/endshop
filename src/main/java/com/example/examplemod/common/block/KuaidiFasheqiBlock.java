@@ -2,19 +2,24 @@ package com.example.examplemod.common.block;
 
 import com.besson.endfield.block.ElectrifiableDevice;
 import com.besson.endfield.util.PowerNetworkManager;
+import com.example.examplemod.EndfieldStoreMod;
 import com.example.examplemod.common.block.blockentity.KuaidiFasheqiSideEntity;
 import com.example.examplemod.common.item.ModItems;
+import com.example.examplemod.data.PlayerTaskDataManager;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -183,8 +188,72 @@ public class KuaidiFasheqiBlock extends BaseEntityBlock {
         boolean isHoldingKuaidi = !heldItem.isEmpty() && heldItem.getItem() == ModItems.KUAIDI.get();
 
         if (isHoldingKuaidi) {
-            // TODO: 快递物品右键交互功能（待实现）
-            player.displayClientMessage(Component.literal("§e📦 快递物品已放入发射器（功能开发中）"), true);
+            player.displayClientMessage(Component.literal("§e📦 快递箱已经放入快递发射器"), true);
+
+            boolean hasPower = state.getValue(CONNECTED) || state.getValue(HAS_BATTERY);
+
+            if (hasPower && player instanceof ServerPlayer serverPlayer) {
+                CustomData customData = heldItem.get(DataComponents.CUSTOM_DATA);
+                if (customData != null && !customData.isEmpty()) {
+                    CompoundTag tag = customData.copyTag();
+                    String taskId = tag.getString("TaskId");
+                    String itemId = tag.getString("ItemId");
+
+                    int maxDamage = heldItem.getMaxDamage();
+                    int currentDamage = heldItem.getDamageValue();
+                    int currentHealth = maxDamage - currentDamage;
+                    if (currentHealth < 0) currentHealth = 0;
+                    double durabilityPercent = (double) currentHealth / maxDamage;
+                    durabilityPercent = Math.max(0.01, Math.min(1.0, durabilityPercent));
+
+                    if (taskId != null && !taskId.isEmpty() && itemId != null && !itemId.isEmpty()) {
+                        PlayerTaskDataManager.PlayerTaskData playerTaskData = PlayerTaskDataManager.getPlayerTaskData(
+                                serverPlayer.getUUID(), serverPlayer.getName().getString());
+                        if (playerTaskData != null) {
+                            boolean found = false;
+                            for (int taskIndex = 0; taskIndex < playerTaskData.getTasks().size(); taskIndex++) {
+                                PlayerTaskDataManager.Task task = playerTaskData.getTask(taskIndex);
+                                if (task != null && task.getTaskId().equals(taskId)) {
+                                    for (PlayerTaskDataManager.TaskCategory category : task.getCategories()) {
+                                        if (category != null && category.getItemId().equals(itemId)) {
+                                            PlayerTaskDataManager.setCategoryCompletedServer(
+                                                    serverPlayer.getUUID(),
+                                                    serverPlayer.getName().getString(),
+                                                    taskIndex,
+                                                    category.getCategory(),
+                                                    true,
+                                                    durabilityPercent
+                                            );
+                                            found = true;
+                                            break;
+                                        }
+                                    }
+                                    break;
+                                }
+                            }
+                            if (found) {
+                                heldItem.shrink(1);
+                                // 如果有电池，消耗电池
+                                if (state.getValue(HAS_BATTERY)) {
+                                    entity.setHasBattery(false);
+                                    player.displayClientMessage(Component.literal("§e🔋 电池已消耗"), true);
+                                }
+                                player.displayClientMessage(Component.literal("§a✔ 快递已发送！"), true);
+                            } else {
+                                player.displayClientMessage(Component.literal("§c❌ 未找到对应的委托"), true);
+                            }
+                        } else {
+                            player.displayClientMessage(Component.literal("§c❌ 无法加载玩家委托数据"), true);
+                        }
+                    } else {
+                        player.displayClientMessage(Component.literal("§c❌ 快递物品数据无效"), true);
+                    }
+                } else {
+                    player.displayClientMessage(Component.literal("§c❌ 快递物品数据为空"), true);
+                }
+            } else if (!hasPower) {
+                player.displayClientMessage(Component.literal("§c⚠ 快递发射器未通电，无法处理快递！"), true);
+            }
             return InteractionResult.SUCCESS;
         }
 
@@ -235,7 +304,7 @@ public class KuaidiFasheqiBlock extends BaseEntityBlock {
         private boolean lastGeneratorExists = false;
         private boolean hasBattery = false;
         private static final Random RANDOM = new Random();
-        private static final double BATTERY_BREAK_CHANCE = 0.895;
+        // 电池消耗概率已移除，改为在成功处理快递时消耗
 
         public KuaidiFasheqiEntity(BlockPos pos, BlockState state) {
             super(ModBlocks.KUAIDI_FASHEQI_ENTITY.get(), pos, state);
@@ -308,9 +377,7 @@ public class KuaidiFasheqiBlock extends BaseEntityBlock {
             } else if (entity.hasBattery) {
                 entity.isWorking = true;
                 entity.setChanged();
-                if (RANDOM.nextDouble() < BATTERY_BREAK_CHANCE) {
-                    entity.setHasBattery(false);
-                }
+                // 电池不在此处自动消耗，只在成功处理快递时消耗
             } else {
                 if (entity.isWorking) {
                     entity.isWorking = false;
@@ -359,7 +426,9 @@ public class KuaidiFasheqiBlock extends BaseEntityBlock {
             this.hasBattery = hasBattery;
             if (level != null && !level.isClientSide()) {
                 BlockState state = level.getBlockState(worldPosition);
-                level.setBlock(worldPosition, state.setValue(HAS_BATTERY, hasBattery), 3);
+                BlockState newState = state.setValue(HAS_BATTERY, hasBattery);
+                level.setBlock(worldPosition, newState, 3);
+                level.sendBlockUpdated(worldPosition, state, newState, 3);
             }
             setChanged();
         }
@@ -370,7 +439,6 @@ public class KuaidiFasheqiBlock extends BaseEntityBlock {
 
         @Override
         public void receiveElectricCharge(int amount) {
-            int before = this.storePower;
             this.storePower += amount;
             if (this.storePower > MAX_POWER) {
                 this.storePower = MAX_POWER;

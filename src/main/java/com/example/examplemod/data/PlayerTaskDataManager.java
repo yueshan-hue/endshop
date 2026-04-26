@@ -11,6 +11,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
@@ -1036,8 +1037,11 @@ public class PlayerTaskDataManager {
             Task task = tasks.get(i);
             if (task != null) {
                 for (TaskCategory cat : task.getCategories()) {
-                    if (cat != null && cat.isAccepted() && !cat.isCompleted()) {
-                        return true;
+                    // 先检测接取字段，接取为true再检测完成字段
+                    if (cat != null && cat.isAccepted()) {
+                        if (!cat.isCompleted()) {
+                            return true;  // 已接取但未完成
+                        }
                     }
                 }
             }
@@ -1178,6 +1182,10 @@ public class PlayerTaskDataManager {
     }
 
     public static void setCategoryCompletedServer(UUID playerId, String playerName, int taskIndex, String category, boolean completed) {
+        setCategoryCompletedServer(playerId, playerName, taskIndex, category, completed, 1.0);
+    }
+
+    public static void setCategoryCompletedServer(UUID playerId, String playerName, int taskIndex, String category, boolean completed, double rewardMultiplier) {
         if (serverInstance == null) return;
         PlayerTaskData data = getPlayerTaskDataServer(playerId, playerName);
         if (data == null) return;
@@ -1191,10 +1199,31 @@ public class PlayerTaskDataManager {
         if (completed) {
             taskCategory.setCompleted(true);
             taskCategory.setFailed(false);
-            taskCategory.setAccepted(false);
             data.markDirty();
             broadcastPlayerDataUpdate(playerId, playerName, data);
-            task.checkAndUpdateCompletion();
+
+            // 检查委托是否完成
+            boolean wasCompleted = task.isCompleted();
+            boolean nowCompleted = task.checkAndUpdateCompletion();
+
+            if (nowCompleted && !wasCompleted && rewardMultiplier > 0) {
+                // 委托刚完成，发放按比例计算的调度券
+                int originalReward = task.getReward();
+                int actualReward = (int) Math.round(originalReward * 0.7 * rewardMultiplier);
+
+                if (actualReward > 0) {
+                    ServerPlayer player = serverInstance.getPlayerList().getPlayer(playerId);
+                    if (player != null) {
+                        DispatchScrollSystem system = DispatchScrollSystem.getInstance();
+                        if ("武陵".equals(region)) {
+                            system.addWuling(player, actualReward);
+                        } else {
+                            system.addSihao(player, actualReward);
+                        }
+                        syncDispatchDataToClient(playerId);
+                    }
+                }
+            }
 
             checkAndRefreshOnCompletion(playerId, data, region);
         }
@@ -1253,7 +1282,6 @@ public class PlayerTaskDataManager {
         if (failed) {
             taskCategory.setFailed(true);
             taskCategory.setCompleted(true);
-            taskCategory.setAccepted(false);
             taskCategory.setLastUpdateTime(-1);
             data.markDirty();
             broadcastPlayerDataUpdate(playerId, playerName, data);
