@@ -1,0 +1,13 @@
+{
+  "type": "endfieldstore:zhuangfangyi_work",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "minecraft:the_void",
+      "layers": [],
+      "structures": {
+        "structures": {}
+      }
+    }
+  }
+}

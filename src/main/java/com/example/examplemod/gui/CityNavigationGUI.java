@@ -1,5 +1,6 @@
 package com.example.examplemod.gui;
 
+import com.example.examplemod.network.StructureSelectSyncPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -19,14 +20,26 @@ public class CityNavigationGUI extends Screen {
 
     private static final int CLOSE_BUTTON_SIZE = 20;
     private static final String LAST_POSITION_FILE = "lastposition.dat";
+    private static final int BUTTON_SPACING = 5;
 
-    // 虚空维度的ID
     private static final ResourceLocation VOID_WORLD_ID = ResourceLocation.parse("endfieldstore:void_world");
-
-    // 原版维度列表
     private static final ResourceLocation OVERWORLD_ID = ResourceLocation.parse("minecraft:overworld");
     private static final ResourceLocation NETHER_ID = ResourceLocation.parse("minecraft:the_nether");
     private static final ResourceLocation END_ID = ResourceLocation.parse("minecraft:the_end");
+
+    // 庄方宜的工作地点维度ID
+    private static final ResourceLocation ZHUANGFANGYI_WORK_ID = ResourceLocation.parse("endfieldstore:zhuangfangyi_work");
+
+    // 从服务端同步的配置值
+    private static volatile int serverStructureSelect = 0;
+
+    public static void setStructureSelect(int value) {
+        serverStructureSelect = value;
+    }
+
+    private boolean isZhuangfangyiButtonEnabled() {
+        return serverStructureSelect == 2;
+    }
 
     private final int guiType;
     private ShopGUI parentGUI;
@@ -36,10 +49,58 @@ public class CityNavigationGUI extends Screen {
     private int mainCityBtnX, mainCityBtnY, mainCityBtnWidth, mainCityBtnHeight;
     private int returnBtnX, returnBtnY, returnBtnWidth, returnBtnHeight;
 
+    private int techCityButtonX, techCityButtonY, techCityButtonWidth, techCityButtonHeight;
+    private int newBuildingButtonX, newBuildingButtonY, newBuildingButtonWidth, newBuildingButtonHeight;
+    private int fourthSpaceStationX, fourthSpaceStationY, fourthSpaceStationWidth, fourthSpaceStationHeight;
+    private int wulingCityX, wulingCityY, wulingCityWidth, wulingCityHeight;
+    private int zhuangfangyiX, zhuangfangyiY, zhuangfangyiWidth, zhuangfangyiHeight;
+
     public CityNavigationGUI(int type, ShopGUI parent) {
         super(Component.literal("城市导航"));
         this.guiType = type;
         this.parentGUI = parent;
+    }
+
+    private void calculateButtonPositions() {
+        techCityButtonWidth = panelWidth - 10;
+        techCityButtonHeight = 20;
+        techCityButtonX = panelX + 5;
+
+        newBuildingButtonWidth = panelWidth - 10;
+        newBuildingButtonHeight = 20;
+        newBuildingButtonX = panelX + 5;
+
+        fourthSpaceStationWidth = panelWidth - 10;
+        fourthSpaceStationHeight = 20;
+        fourthSpaceStationX = panelX + 5;
+
+        wulingCityWidth = panelWidth - 10;
+        wulingCityHeight = 20;
+        wulingCityX = panelX + 5;
+
+        zhuangfangyiWidth = panelWidth - 10;
+        zhuangfangyiHeight = 20;
+        zhuangfangyiX = panelX + 5;
+
+        int currentY = panelY + 40;
+
+        techCityButtonY = currentY;
+        currentY += techCityButtonHeight + BUTTON_SPACING;
+
+        newBuildingButtonY = currentY;
+        currentY += newBuildingButtonHeight + BUTTON_SPACING;
+
+        fourthSpaceStationY = currentY;
+        currentY += fourthSpaceStationHeight + BUTTON_SPACING;
+
+        wulingCityY = currentY;
+        currentY += wulingCityHeight + BUTTON_SPACING;
+
+        // 庄方宜按钮：只有配置值为2时才占位
+        if (isZhuangfangyiButtonEnabled()) {
+            zhuangfangyiY = currentY;
+            currentY += zhuangfangyiHeight + BUTTON_SPACING;
+        }
     }
 
     @Override
@@ -57,6 +118,8 @@ public class CityNavigationGUI extends Screen {
         panelY = closeButtonY + CLOSE_BUTTON_SIZE + 5;
         panelWidth = 400 / 3;
         panelHeight = (guiY + 225) - panelY;
+
+        calculateButtonPositions();
 
         String mainCityBtnText = "前往主城";
         int mainCityBtnTextWidth = this.font.width(mainCityBtnText);
@@ -79,117 +142,84 @@ public class CityNavigationGUI extends Screen {
                 0xFFC0C0C0);
         guiGraphics.renderOutline(panelX, panelY, panelWidth, panelHeight, 0xFF808080);
 
+        // 前往主城按钮
         boolean mainCityHovered = mouseX >= mainCityBtnX && mouseX < mainCityBtnX + mainCityBtnWidth &&
                 mouseY >= mainCityBtnY && mouseY < mainCityBtnY + mainCityBtnHeight;
-
-        int mainCityBtnBgColor = mainCityHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
         guiGraphics.fill(mainCityBtnX, mainCityBtnY,
                 mainCityBtnX + mainCityBtnWidth, mainCityBtnY + mainCityBtnHeight,
-                mainCityBtnBgColor);
-
+                mainCityHovered ? 0xFFE0E0E0 : 0xFFA0A0A0);
         guiGraphics.renderOutline(mainCityBtnX, mainCityBtnY, mainCityBtnWidth, mainCityBtnHeight, 0xFF808080);
+        guiGraphics.drawString(this.font, mainCityBtnText,
+                mainCityBtnX + (mainCityBtnWidth - this.font.width(mainCityBtnText)) / 2,
+                mainCityBtnY + (mainCityBtnHeight - 9) / 2, 0x333333, false);
 
-        int mainCityBtnTextX = mainCityBtnX + (mainCityBtnWidth - this.font.width(mainCityBtnText)) / 2;
-        int mainCityBtnTextY = mainCityBtnY + (mainCityBtnHeight - 9) / 2;
-        guiGraphics.drawString(this.font, mainCityBtnText, mainCityBtnTextX, mainCityBtnTextY, 0x333333, false);
-
+        // 回到原位置按钮
         boolean returnHovered = mouseX >= returnBtnX && mouseX < returnBtnX + returnBtnWidth &&
                 mouseY >= returnBtnY && mouseY < returnBtnY + returnBtnHeight;
-
-        int returnBtnBgColor = returnHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
         guiGraphics.fill(returnBtnX, returnBtnY,
                 returnBtnX + returnBtnWidth, returnBtnY + returnBtnHeight,
-                returnBtnBgColor);
-
+                returnHovered ? 0xFFE0E0E0 : 0xFFA0A0A0);
         guiGraphics.renderOutline(returnBtnX, returnBtnY, returnBtnWidth, returnBtnHeight, 0xFF808080);
+        guiGraphics.drawString(this.font, "回到原位置",
+                returnBtnX + (returnBtnWidth - this.font.width("回到原位置")) / 2,
+                returnBtnY + (returnBtnHeight - 9) / 2, 0x333333, false);
 
-        String returnBtnText = "回到原位置";
-        int returnBtnTextX = returnBtnX + (returnBtnWidth - this.font.width(returnBtnText)) / 2;
-        int returnBtnTextY = returnBtnY + (returnBtnHeight - 9) / 2;
-        guiGraphics.drawString(this.font, returnBtnText, returnBtnTextX, returnBtnTextY, 0x333333, false);
-
-        int techCityButtonY = mainCityBtnY + mainCityBtnHeight + 10;
-        int techCityButtonWidth = panelWidth - 10;
-        int techCityButtonHeight = 20;
-        int techCityButtonX = panelX + 5;
-
+        // 科技主城1
         boolean techCityHovered = mouseX >= techCityButtonX && mouseX < techCityButtonX + techCityButtonWidth &&
                 mouseY >= techCityButtonY && mouseY < techCityButtonY + techCityButtonHeight;
-
-        int techCityBgColor = techCityHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
         guiGraphics.fill(techCityButtonX, techCityButtonY,
                 techCityButtonX + techCityButtonWidth, techCityButtonY + techCityButtonHeight,
-                techCityBgColor);
+                techCityHovered ? 0xFFE0E0E0 : 0xFFA0A0A0);
         guiGraphics.renderOutline(techCityButtonX, techCityButtonY, techCityButtonWidth, techCityButtonHeight, 0xFF808080);
+        guiGraphics.drawString(this.font, "科技主城1",
+                techCityButtonX + (techCityButtonWidth - this.font.width("科技主城1")) / 2,
+                techCityButtonY + (techCityButtonHeight - 9) / 2, 0x333333, false);
 
-        String techCityText = "科技主城1";
-        int techCityTextColor = techCityHovered ? 0x333333 : 0x333333;
-        int techCityTextX = techCityButtonX + (techCityButtonWidth - this.font.width(techCityText)) / 2;
-        int techCityTextY = techCityButtonY + (techCityButtonHeight - 9) / 2;
-        guiGraphics.drawString(this.font, techCityText, techCityTextX, techCityTextY, techCityTextColor, false);
-
-        // 新建筑按钮 - 距离旧建筑边缘100个区块（1600格）
-        int newBuildingButtonY = techCityButtonY + techCityButtonHeight + 5;
-        int newBuildingButtonWidth = panelWidth - 10;
-        int newBuildingButtonHeight = 20;
-        int newBuildingButtonX = panelX + 5;
-
+        // 太空基地
         boolean newBuildingHovered = mouseX >= newBuildingButtonX && mouseX < newBuildingButtonX + newBuildingButtonWidth &&
                 mouseY >= newBuildingButtonY && mouseY < newBuildingButtonY + newBuildingButtonHeight;
-
-        int newBuildingBgColor = newBuildingHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
         guiGraphics.fill(newBuildingButtonX, newBuildingButtonY,
                 newBuildingButtonX + newBuildingButtonWidth, newBuildingButtonY + newBuildingButtonHeight,
-                newBuildingBgColor);
+                newBuildingHovered ? 0xFFE0E0E0 : 0xFFA0A0A0);
         guiGraphics.renderOutline(newBuildingButtonX, newBuildingButtonY, newBuildingButtonWidth, newBuildingButtonHeight, 0xFF808080);
+        guiGraphics.drawString(this.font, "太空基地",
+                newBuildingButtonX + (newBuildingButtonWidth - this.font.width("太空基地")) / 2,
+                newBuildingButtonY + (newBuildingButtonHeight - 9) / 2, 0x333333, false);
 
-        String newBuildingText = "太空基地";
-        int newBuildingTextColor = newBuildingHovered ? 0x333333 : 0x333333;
-        int newBuildingTextX = newBuildingButtonX + (newBuildingButtonWidth - this.font.width(newBuildingText)) / 2;
-        int newBuildingTextY = newBuildingButtonY + (newBuildingButtonHeight - 9) / 2;
-        guiGraphics.drawString(this.font, newBuildingText, newBuildingTextX, newBuildingTextY, newBuildingTextColor, false);
-
-        // 第四空间站按钮
-        int fourthSpaceStationY = newBuildingButtonY + newBuildingButtonHeight + 5;
-        int fourthSpaceStationWidth = panelWidth - 10;
-        int fourthSpaceStationHeight = 20;
-        int fourthSpaceStationX = panelX + 5;
-
+        // 第四空间站
         boolean fourthSpaceStationHovered = mouseX >= fourthSpaceStationX && mouseX < fourthSpaceStationX + fourthSpaceStationWidth &&
                 mouseY >= fourthSpaceStationY && mouseY < fourthSpaceStationY + fourthSpaceStationHeight;
-
-        int fourthSpaceStationBgColor = fourthSpaceStationHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
         guiGraphics.fill(fourthSpaceStationX, fourthSpaceStationY,
                 fourthSpaceStationX + fourthSpaceStationWidth, fourthSpaceStationY + fourthSpaceStationHeight,
-                fourthSpaceStationBgColor);
+                fourthSpaceStationHovered ? 0xFFE0E0E0 : 0xFFA0A0A0);
         guiGraphics.renderOutline(fourthSpaceStationX, fourthSpaceStationY, fourthSpaceStationWidth, fourthSpaceStationHeight, 0xFF808080);
+        guiGraphics.drawString(this.font, "第四空间站",
+                fourthSpaceStationX + (fourthSpaceStationWidth - this.font.width("第四空间站")) / 2,
+                fourthSpaceStationY + (fourthSpaceStationHeight - 9) / 2, 0x333333, false);
 
-        String fourthSpaceStationText = "第四空间站";
-        int fourthSpaceStationTextColor = fourthSpaceStationHovered ? 0x333333 : 0x333333;
-        int fourthSpaceStationTextX = fourthSpaceStationX + (fourthSpaceStationWidth - this.font.width(fourthSpaceStationText)) / 2;
-        int fourthSpaceStationTextY = fourthSpaceStationY + (fourthSpaceStationHeight - 9) / 2;
-        guiGraphics.drawString(this.font, fourthSpaceStationText, fourthSpaceStationTextX, fourthSpaceStationTextY, fourthSpaceStationTextColor, false);
-
-        // 武陵城按钮
-        int wulingCityY = fourthSpaceStationY + fourthSpaceStationHeight + 5;
-        int wulingCityWidth = panelWidth - 10;
-        int wulingCityHeight = 20;
-        int wulingCityX = panelX + 5;
-
+        // 武陵城（始终显示）
         boolean wulingCityHovered = mouseX >= wulingCityX && mouseX < wulingCityX + wulingCityWidth &&
                 mouseY >= wulingCityY && mouseY < wulingCityY + wulingCityHeight;
-
-        int wulingCityBgColor = wulingCityHovered ? 0xFFE0E0E0 : 0xFFA0A0A0;
         guiGraphics.fill(wulingCityX, wulingCityY,
                 wulingCityX + wulingCityWidth, wulingCityY + wulingCityHeight,
-                wulingCityBgColor);
+                wulingCityHovered ? 0xFFE0E0E0 : 0xFFA0A0A0);
         guiGraphics.renderOutline(wulingCityX, wulingCityY, wulingCityWidth, wulingCityHeight, 0xFF808080);
+        guiGraphics.drawString(this.font, "武陵城",
+                wulingCityX + (wulingCityWidth - this.font.width("武陵城")) / 2,
+                wulingCityY + (wulingCityHeight - 9) / 2, 0x333333, false);
 
-        String wulingCityText = "武陵城";
-        int wulingCityTextColor = wulingCityHovered ? 0x333333 : 0x333333;
-        int wulingCityTextX = wulingCityX + (wulingCityWidth - this.font.width(wulingCityText)) / 2;
-        int wulingCityTextY = wulingCityY + (wulingCityHeight - 9) / 2;
-        guiGraphics.drawString(this.font, wulingCityText, wulingCityTextX, wulingCityTextY, wulingCityTextColor, false);
+        // 庄方宜的工作地点按钮（仅当配置值为2时显示）
+        if (isZhuangfangyiButtonEnabled()) {
+            boolean zhuangfangyiHovered = mouseX >= zhuangfangyiX && mouseX < zhuangfangyiX + zhuangfangyiWidth &&
+                    mouseY >= zhuangfangyiY && mouseY < zhuangfangyiY + zhuangfangyiHeight;
+            guiGraphics.fill(zhuangfangyiX, zhuangfangyiY,
+                    zhuangfangyiX + zhuangfangyiWidth, zhuangfangyiY + zhuangfangyiHeight,
+                    zhuangfangyiHovered ? 0xFFE0E0E0 : 0xFFA0A0A0);
+            guiGraphics.renderOutline(zhuangfangyiX, zhuangfangyiY, zhuangfangyiWidth, zhuangfangyiHeight, 0xFF808080);
+            guiGraphics.drawString(this.font, "庄方宜的工作地点",
+                    zhuangfangyiX + (zhuangfangyiWidth - this.font.width("庄方宜的工作地点")) / 2,
+                    zhuangfangyiY + (zhuangfangyiHeight - 9) / 2, 0x333333, false);
+        }
 
         pose.popPose();
     }
@@ -205,6 +235,8 @@ public class CityNavigationGUI extends Screen {
         panelY = closeButtonY + CLOSE_BUTTON_SIZE + 5;
         panelWidth = 400 / 3;
 
+        calculateButtonPositions();
+
         String mainCityBtnText = "前往主城";
         int mainCityBtnTextWidth = this.font.width(mainCityBtnText);
         mainCityBtnWidth = mainCityBtnTextWidth + 10;
@@ -217,105 +249,68 @@ public class CityNavigationGUI extends Screen {
         returnBtnHeight = mainCityBtnHeight;
         returnBtnWidth = (panelX + panelWidth - 5) - returnBtnX;
 
-        boolean clickedMainCity = mouseX >= mainCityBtnX && mouseX < mainCityBtnX + mainCityBtnWidth &&
-                mouseY >= mainCityBtnY && mouseY < mainCityBtnY + mainCityBtnHeight;
-
-        if (clickedMainCity && button == 0) {
+        // 前往主城
+        if (mouseX >= mainCityBtnX && mouseX < mainCityBtnX + mainCityBtnWidth &&
+                mouseY >= mainCityBtnY && mouseY < mainCityBtnY + mainCityBtnHeight && button == 0) {
             Minecraft.getInstance().setScreen(new ShopGUI(guiType));
             return true;
         }
 
-        boolean clickedReturn = mouseX >= returnBtnX && mouseX < returnBtnX + returnBtnWidth &&
-                mouseY >= returnBtnY && mouseY < returnBtnY + returnBtnHeight;
-
-        if (clickedReturn && button == 0) {
-            // 直接调用传送方法，让传送方法自己处理文件存在性检查和删除
+        // 回到原位置
+        if (mouseX >= returnBtnX && mouseX < returnBtnX + returnBtnWidth &&
+                mouseY >= returnBtnY && mouseY < returnBtnY + returnBtnHeight && button == 0) {
             teleportToLastPosition();
             return true;
         }
 
-        int techCityButtonY = mainCityBtnY + mainCityBtnHeight + 10;
-        int techCityButtonWidth = panelWidth - 10;
-        int techCityButtonHeight = 20;
-        int techCityButtonX = panelX + 5;
-
-        boolean clickedTechCity = mouseX >= techCityButtonX && mouseX < techCityButtonX + techCityButtonWidth &&
-                mouseY >= techCityButtonY && mouseY < techCityButtonY + techCityButtonHeight;
-
-        if (clickedTechCity && button == 0) {
-            // 检查是否在虚空维度，只有在原版维度才保存位置
-            if (!isInVoidWorld()) {
-                saveCurrentPosition();
-            }
-            // 关闭GUI
+        // 科技主城1
+        if (mouseX >= techCityButtonX && mouseX < techCityButtonX + techCityButtonWidth &&
+                mouseY >= techCityButtonY && mouseY < techCityButtonY + techCityButtonHeight && button == 0) {
+            if (!isInVoidWorld()) saveCurrentPosition();
             Minecraft.getInstance().setScreen(null);
-            // 使用 godown 命令传送到科技主城
             executeCommand("godown endfieldstore:void_world 0 66 0");
             return true;
         }
 
-        // 新建筑按钮点击处理
-        int newBuildingButtonY = techCityButtonY + techCityButtonHeight + 5;
-        int newBuildingButtonWidth = panelWidth - 10;
-        int newBuildingButtonHeight = 20;
-        int newBuildingButtonX = panelX + 5;
-
-        boolean clickedNewBuilding = mouseX >= newBuildingButtonX && mouseX < newBuildingButtonX + newBuildingButtonWidth &&
-                mouseY >= newBuildingButtonY && mouseY < newBuildingButtonY + newBuildingButtonHeight;
-
-        if (clickedNewBuilding && button == 0) {
-            // 检查是否在虚空维度，只有在原版维度才保存位置
-            if (!isInVoidWorld()) {
-                saveCurrentPosition();
-            }
-            // 关闭GUI
+        // 太空基地
+        if (mouseX >= newBuildingButtonX && mouseX < newBuildingButtonX + newBuildingButtonWidth &&
+                mouseY >= newBuildingButtonY && mouseY < newBuildingButtonY + newBuildingButtonHeight && button == 0) {
+            if (!isInVoidWorld()) saveCurrentPosition();
             Minecraft.getInstance().setScreen(null);
-            // 使用 godown 命令传送到太空基地入口 (坐标 2300, 4, 280)
             executeCommand("godown endfieldstore:void_world 2300 4 280");
             return true;
         }
 
-        // 第四空间站按钮点击处理
-        int fourthSpaceStationY = newBuildingButtonY + newBuildingButtonHeight + 5;
-        int fourthSpaceStationWidth = panelWidth - 10;
-        int fourthSpaceStationHeight = 20;
-        int fourthSpaceStationX = panelX + 5;
-
-        boolean clickedFourthSpaceStation = mouseX >= fourthSpaceStationX && mouseX < fourthSpaceStationX + fourthSpaceStationWidth &&
-                mouseY >= fourthSpaceStationY && mouseY < fourthSpaceStationY + fourthSpaceStationHeight;
-
-        if (clickedFourthSpaceStation && button == 0) {
-            // 检查是否在虚空维度，只有在原版维度才保存位置
-            if (!isInVoidWorld()) {
-                saveCurrentPosition();
-            }
-            // 关闭GUI
+        // 第四空间站
+        if (mouseX >= fourthSpaceStationX && mouseX < fourthSpaceStationX + fourthSpaceStationWidth &&
+                mouseY >= fourthSpaceStationY && mouseY < fourthSpaceStationY + fourthSpaceStationHeight && button == 0) {
+            if (!isInVoidWorld()) saveCurrentPosition();
             Minecraft.getInstance().setScreen(null);
-            // 传送到第四空间站
             executeCommand("godown endfieldstore:space 128 158 19");
             return true;
         }
 
-        // 武陵城按钮点击处理
-        int wulingCityY = fourthSpaceStationY + fourthSpaceStationHeight + 5;
-        int wulingCityWidth = panelWidth - 10;
-        int wulingCityHeight = 20;
-        int wulingCityX = panelX + 5;
+        // 武陵城（始终可用）
+        if (mouseX >= wulingCityX && mouseX < wulingCityX + wulingCityWidth &&
+                mouseY >= wulingCityY && mouseY < wulingCityY + wulingCityHeight && button == 0) {
+            if (!isInVoidWorld()) saveCurrentPosition();
+            Minecraft.getInstance().setScreen(null);
+            executeCommand("godown endfieldstore:wuling_city 256 67 -256");
+            sendDelayedChatMessage("§d✨ 地图作者：芦笋呦 ✨");
+            return true;
+        }
 
-        boolean clickedWulingCity = mouseX >= wulingCityX && mouseX < wulingCityX + wulingCityWidth &&
-                mouseY >= wulingCityY && mouseY < wulingCityY + wulingCityHeight;
-
-        if (clickedWulingCity && button == 0) {
-            // 检查是否在虚空维度，只有在原版维度才保存位置
-            if (!isInVoidWorld()) {
+        // 庄方宜的工作地点（仅当配置值为2时可点击）
+        if (isZhuangfangyiButtonEnabled() &&
+                mouseX >= zhuangfangyiX && mouseX < zhuangfangyiX + zhuangfangyiWidth &&
+                mouseY >= zhuangfangyiY && mouseY < zhuangfangyiY + zhuangfangyiHeight && button == 0) {
+            // 如果不在庄方宜工作地点维度，才保存当前位置
+            if (!isInZhuangfangyiWorkWorld()) {
                 saveCurrentPosition();
             }
-            // 关闭GUI
             Minecraft.getInstance().setScreen(null);
-            // 先传送
-            executeCommand("godown endfieldstore:wuling_city 256 67 -256");
-            // 延迟发送聊天框提示（等待传送完成）
-            sendDelayedChatMessage("§d✨ 地图作者：芦笋呦 ✨");
+            // 传送到庄方宜的工作地点维度
+            executeCommand("godown endfieldstore:zhuangfangyi_work 0 66 0");
             return true;
         }
 
@@ -325,13 +320,10 @@ public class CityNavigationGUI extends Screen {
     private void sendDelayedChatMessage(String message) {
         new Thread(() -> {
             try {
-                // 等待传送完成（通常需要0.5-1秒）
                 Thread.sleep(1000);
                 Minecraft.getInstance().execute(() -> {
                     if (Minecraft.getInstance().player != null) {
-                        Minecraft.getInstance().player.displayClientMessage(
-                                Component.literal(message), false
-                        );
+                        Minecraft.getInstance().player.displayClientMessage(Component.literal(message), false);
                     }
                 });
             } catch (InterruptedException e) {
@@ -340,44 +332,37 @@ public class CityNavigationGUI extends Screen {
         }).start();
     }
 
-
-    /**
-     * 检查玩家是否在虚空维度
-     */
     private boolean isInVoidWorld() {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return false;
-
-        ResourceLocation currentDimension = player.level().dimension().location();
-        return currentDimension.equals(VOID_WORLD_ID);
+        return player.level().dimension().location().equals(VOID_WORLD_ID);
     }
 
     /**
-     * 检查当前维度是否是原版维度
+     * 判断是否在庄方宜的工作地点维度
      */
+    private boolean isInZhuangfangyiWorkWorld() {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return false;
+        return player.level().dimension().location().equals(ZHUANGFANGYI_WORK_ID);
+    }
+
     private boolean isVanillaDimension() {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return false;
-
-        ResourceLocation currentDimension = player.level().dimension().location();
-        return currentDimension.equals(OVERWORLD_ID) ||
-                currentDimension.equals(NETHER_ID) ||
-                currentDimension.equals(END_ID);
+        ResourceLocation dim = player.level().dimension().location();
+        return dim.equals(OVERWORLD_ID) || dim.equals(NETHER_ID) || dim.equals(END_ID);
     }
 
     private void saveCurrentPosition() {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return;
 
-        ResourceLocation currentDimension = player.level().dimension().location();
-
-        // 只有在原版维度才保存位置
-        if (!isVanillaDimension()) {
-            return;
-        }
+        // 只保存原版维度和庄方宜工作地点维度的位置
+        if (!isVanillaDimension() && !isInZhuangfangyiWorkWorld()) return;
 
         CompoundTag tag = new CompoundTag();
-        tag.putString("dimension", currentDimension.toString());
+        tag.putString("dimension", player.level().dimension().location().toString());
         tag.putDouble("x", player.getX());
         tag.putDouble("y", player.getY());
         tag.putDouble("z", player.getZ());
@@ -408,9 +393,7 @@ public class CityNavigationGUI extends Screen {
                 .getWorldPath(LevelResource.ROOT);
         File dataFile = worldPath.resolve(LAST_POSITION_FILE).toFile();
 
-        if (!dataFile.exists()) {
-            return;
-        }
+        if (!dataFile.exists()) return;
 
         String dimension = null;
         double x = 0, y = 0, z = 0;
@@ -428,19 +411,11 @@ public class CityNavigationGUI extends Screen {
             return;
         }
 
-        // 先删除文件，防止重复点击
         dataFile.delete();
-
-        // 关闭GUI
         Minecraft.getInstance().setScreen(null);
-
-        // 设置视角方向
         player.setYRot(yaw);
         player.setXRot(pitch);
-
-        // 使用 godown 命令返回原位置
-        String command = String.format("godown %s %.0f %.0f %.0f", dimension, x, y, z);
-        executeCommand(command);
+        executeCommand(String.format("godown %s %.0f %.0f %.0f", dimension, x, y, z));
     }
 
     private void executeCommand(String command) {
@@ -448,9 +423,7 @@ public class CityNavigationGUI extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // 不渲染背景，让父GUI的背景保持显示
-    }
+    public void renderBackground(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {}
 
     @Override
     public boolean isPauseScreen() {

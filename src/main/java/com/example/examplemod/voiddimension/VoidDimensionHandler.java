@@ -45,6 +45,14 @@ public class VoidDimensionHandler {
             ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, WULING_CITY_DIMENSION_ID);
     private static final String WULING_CITY_DIMENSION_PATH = "dimensions/endfieldstore/wuling_city";
 
+    // 庄方宜的工作地点维度 (新增)
+    private static final String ZHUANGFANGYI_WORK_DIMENSION_NAME = "zhuangfangyi_work";
+    private static final ResourceLocation ZHUANGFANGYI_WORK_DIMENSION_ID =
+            ResourceLocation.fromNamespaceAndPath(EndfieldStoreMod.MODID, ZHUANGFANGYI_WORK_DIMENSION_NAME);
+    private static final ResourceKey<Level> ZHUANGFANGYI_WORK_DIMENSION_KEY =
+            ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION, ZHUANGFANGYI_WORK_DIMENSION_ID);
+    private static final String ZHUANGFANGYI_WORK_DIMENSION_PATH = "dimensions/endfieldstore/zhuangfangyi_work";
+
     private static final Set<String> copiedWorlds = new HashSet<>();
 
     @SubscribeEvent
@@ -70,6 +78,10 @@ public class VoidDimensionHandler {
             dimensionName = WULING_CITY_DIMENSION_NAME;
             dimensionPath = WULING_CITY_DIMENSION_PATH;
             dimensionKey = WULING_CITY_DIMENSION_KEY;
+        } else if (targetDim.equals(ZHUANGFANGYI_WORK_DIMENSION_ID)) {  // 新增
+            dimensionName = ZHUANGFANGYI_WORK_DIMENSION_NAME;
+            dimensionPath = ZHUANGFANGYI_WORK_DIMENSION_PATH;
+            dimensionKey = ZHUANGFANGYI_WORK_DIMENSION_KEY;
         } else {
             return; // 不是我们的维度，忽略
         }
@@ -172,6 +184,15 @@ public class VoidDimensionHandler {
         );
     }
 
+    // 传送到庄方宜的工作地点维度 (新增)
+    public static void teleportToZhuangfangyiWork(ServerPlayer player) {
+        if (player == null) return;
+        player.server.getCommands().performPrefixedCommand(
+                player.server.createCommandSourceStack(),
+                "execute in " + ZHUANGFANGYI_WORK_DIMENSION_ID + " run tp " + player.getName().getString() + " 0 66 0"
+        );
+    }
+
     public static boolean isInVoid(Level level) {
         return level != null && level.dimension().location().equals(VOID_DIMENSION_ID);
     }
@@ -182,5 +203,10 @@ public class VoidDimensionHandler {
 
     public static boolean isInWulingCity(Level level) {
         return level != null && level.dimension().location().equals(WULING_CITY_DIMENSION_ID);
+    }
+
+    // 判断是否在庄方宜的工作地点维度 (新增)
+    public static boolean isInZhuangfangyiWork(Level level) {
+        return level != null && level.dimension().location().equals(ZHUANGFANGYI_WORK_DIMENSION_ID);
     }
 }

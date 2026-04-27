@@ -16,6 +16,7 @@ public class ModConfig {
 
     public static class ServerConfig {
         public final ModConfigSpec.BooleanValue tianshizhuGenerate;
+        public final ModConfigSpec.IntValue structureSelect;  // 0=禁用, 1=瓦尔堡, 2=武陵城
 
         ServerConfig(ModConfigSpec.Builder builder) {
             builder.push("general");
@@ -23,6 +24,10 @@ public class ModConfig {
             tianshizhuGenerate = builder
                     .comment("天师柱是否生成")
                     .define("enableTianshizhuGeneration", true);
+
+            structureSelect = builder
+                    .comment("选择生成的结构: 0=禁用, 1=瓦尔堡, 2=武陵城")
+                    .defineInRange("structureSelect", 0, 0, 2);
 
             builder.pop();
         }

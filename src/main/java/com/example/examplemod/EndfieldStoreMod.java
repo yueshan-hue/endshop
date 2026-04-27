@@ -14,6 +14,7 @@ import com.example.examplemod.network.OpenAnchorGUIPacket;
 import com.example.examplemod.network.ResourceGUI.ResourceDataRequestPacket;
 import com.example.examplemod.network.ResourceGUI.ResourceDataSyncPacket;
 import com.example.examplemod.network.ResourceGUI.ResourceDataUpdatePacket;
+import com.example.examplemod.network.StructureSelectSyncPacket;
 import com.example.examplemod.network.WarehouseGUI.TaskRequestPacket;
 import com.example.examplemod.network.WarehouseGUI.TaskSyncPacket;
 import com.example.examplemod.network.WarehouseGUI.TaskUpdatePacket;
@@ -46,8 +47,10 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.neoforged.neoforge.registries.DeferredBlock;
@@ -75,10 +78,8 @@ public class EndfieldStoreMod {
                 BlockPos pos = buf.readBlockPos();
                 BlockEntity blockEntity = inv.player.level().getBlockEntity(pos);
                 if (blockEntity instanceof com.example.examplemod.common.blockentity.KuaidiXiangBlockEntity kxbe) {
-                    // 修改这里：只传入 inv 和 kxbe，不再传入 container
                     return new KuaiDiXiangMenu(id, inv, kxbe);
                 }
-                // 如果找不到 blockEntity，传入 null（理论上不会发生）
                 return new KuaiDiXiangMenu(id, inv, null);
             }));
 
@@ -217,6 +218,13 @@ public class EndfieldStoreMod {
                 com.example.examplemod.network.Diaoduquan.DispatchDataUpdatePacket::handle
         );
 
+        // 新增：注册配置同步网络包
+        registrar.playToClient(
+                StructureSelectSyncPacket.TYPE,
+                StructureSelectSyncPacket.STREAM_CODEC,
+                StructureSelectSyncPacket::handleClient
+        );
+
         LOGGER.info("已注册网络包");
         System.out.println("!!! 网络包注册成功 !!!");
     }
@@ -225,6 +233,21 @@ public class EndfieldStoreMod {
     public void onServerStarting(ServerStartingEvent event) {
         LOGGER.info("服务器启动");
         System.out.println("!!! 服务器启动 !!!");
+    }
+
+    /**
+     * 玩家登录时同步配置到客户端
+     */
+    @SubscribeEvent
+    public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+        int structureSelect = ModConfig.SERVER.structureSelect.get();
+
+        // 将 Player 转换为 ServerPlayer
+        if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
+            PacketDistributor.sendToPlayer(serverPlayer, new StructureSelectSyncPacket(structureSelect));
+            LOGGER.info("已同步 structureSelect 配置给玩家: {}", structureSelect);
+            System.out.println("!!! 已同步 structureSelect 配置给玩家: " + structureSelect + " !!!");
+        }
     }
 
     // ==================== 方块右键事件处理器 ====================
