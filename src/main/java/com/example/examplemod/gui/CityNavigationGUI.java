@@ -310,7 +310,7 @@ public class CityNavigationGUI extends Screen {
             }
             Minecraft.getInstance().setScreen(null);
             // 传送到庄方宜的工作地点维度
-            executeCommand("godown endfieldstore:zhuangfangyi_work 0 66 0");
+            executeCommand("godown endfieldstore:zhuangfangyi_work 394 218 19");
             return true;
         }
 
