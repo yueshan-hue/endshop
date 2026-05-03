@@ -1,9 +1,13 @@
 package com.example.examplemod.common.item;
 
 import com.example.examplemod.entity.ModEntities;
+import com.example.examplemod.entity.RecordingPostEntity;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -41,6 +45,37 @@ public class ModItems {
     //终末地源石
     public static final DeferredItem<Item> ZMDYS = ITEMS.register("zhongmodiyuanshi",
             () -> new Item(new Item.Properties()));
+
+    //采录桩
+    public static final DeferredItem<Item> CAILUZHUANG = ITEMS.register("cailuzhuang",
+            () -> new Item(new Item.Properties()));
+
+    // 采录桩蛋
+    public static final DeferredItem<Item> CLZGEE = ITEMS.register("clz_gee",
+            () -> new Item(new Item.Properties()) {
+                @Override
+                public InteractionResult useOn(UseOnContext context) {
+                    Level level = context.getLevel();
+                    if (level.isClientSide) {
+                        return InteractionResult.SUCCESS;
+                    }
+
+                    ItemStack itemStack = context.getItemInHand();
+                    Player player = context.getPlayer();
+                    BlockPos pos = context.getClickedPos().relative(context.getClickedFace());
+
+                    // 在右键位置生成实体
+                    RecordingPostEntity entity = new RecordingPostEntity(ModEntities.RECORDING_POST.get(), level);
+                    entity.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5);
+                    level.addFreshEntity(entity);
+
+                    if (player != null && !player.isCreative()) {
+                        itemStack.shrink(1);
+                    }
+
+                    return InteractionResult.CONSUME;
+                }
+            });
 
     // 电池
     public static final DeferredItem<Item> DIANCHI = ITEMS.register("dianchi",

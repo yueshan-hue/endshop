@@ -11,6 +11,7 @@ import com.example.examplemod.entity.ModEntities;
 import com.example.examplemod.gui.KuaiDiXiangGUI;
 import com.example.examplemod.gui.KuaiDiXiangMenu;
 import com.example.examplemod.network.OpenAnchorGUIPacket;
+import com.example.examplemod.network.RecordingPostKillPacket;
 import com.example.examplemod.network.ResourceGUI.ResourceDataRequestPacket;
 import com.example.examplemod.network.ResourceGUI.ResourceDataSyncPacket;
 import com.example.examplemod.network.ResourceGUI.ResourceDataUpdatePacket;
@@ -223,6 +224,13 @@ public class EndfieldStoreMod {
                 StructureSelectSyncPacket.TYPE,
                 StructureSelectSyncPacket.STREAM_CODEC,
                 StructureSelectSyncPacket::handleClient
+        );
+
+        // 注册采录桩杀死网络包
+        registrar.playToServer(
+                RecordingPostKillPacket.TYPE,
+                RecordingPostKillPacket.STREAM_CODEC,
+                RecordingPostKillPacket::handle
         );
 
         LOGGER.info("已注册网络包");

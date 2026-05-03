@@ -13,18 +13,35 @@ version = mod_version
 group = mod_group_id
 
 repositories {
-    mavenCentral()
-    // 阿里云镜像 - 加速下载
+    // 国内镜像优先 - 解决 Connection reset 问题
+
+    // 阿里云镜像（主要）
     maven {
         name = "Aliyun Maven"
         url = "https://maven.aliyun.com/repository/public"
     }
-    // 阿里云镜像 - Gradle 插件
+    // 阿里云 - Gradle 插件
     maven {
-        name = "Aliyun Gradle"
+        name = "Aliyun Gradle Plugin"
         url = "https://maven.aliyun.com/repository/gradle-plugin"
     }
-    // 如果需要其他仓库可以在这里添加
+    // 腾讯云镜像（备用）
+    maven {
+        name = "Tencent Maven"
+        url = "https://mirrors.cloud.tencent.com/nexus/repository/maven-public/"
+    }
+    // 华为云镜像（备用）
+    maven {
+        name = "Huawei Maven"
+        url = "https://repo.huaweicloud.com/repository/maven/"
+    }
+    // NeoForge 官方仓库（必须保留）
+    maven {
+        name = "NeoForge"
+        url = "https://maven.neoforged.net/releases/"
+    }
+    // 中央仓库（最后回退）
+    mavenCentral()
 }
 
 base {
@@ -79,9 +96,8 @@ configurations {
 }
 
 dependencies {
-    // ⚠️ 重要：使用 fileTree 加载 libs 文件夹下所有的 jar 文件
-    implementation files("libs/geckolib-neoforge-1.21.1-4.7.jar")
-    implementation files("libs/arknights_endfield-0.1.7-1.21.1-beta.jar")
+    // 使用 fileTree 加载 libs 文件夹下所有的 jar 文件
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
 
     // 如果你还需要其他依赖，可以继续添加
     // 例如：implementation "com.google.code.gson:gson:2.10.1"

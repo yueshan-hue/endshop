@@ -34,6 +34,13 @@ public class ModEntities {
                             .build("pickup"));
                             */
 
+    // 注册 RecordingPostEntity (采录桩)
+    public static final Supplier<EntityType<RecordingPostEntity>> RECORDING_POST =
+            ENTITY_TYPES.register("recording_post",
+                    () -> EntityType.Builder.<RecordingPostEntity>of(RecordingPostEntity::new, MobCategory.CREATURE)
+                            .sized(0.9F, 1.2F)
+                            .clientTrackingRange(10)
+                            .build("recording_post"));
 
 
     @EventBusSubscriber(modid = EndfieldStoreMod.MODID, bus = EventBusSubscriber.Bus.MOD)
@@ -43,6 +50,10 @@ public class ModEntities {
             // 注册摩托车的属性
             event.put(ARC2000.get(), Arc2000Entity.createAttributes().build());
             EndfieldStoreMod.LOGGER.info("Arc2000Entity 属性注册成功！");
+
+            // 注册采录桩的属性
+            event.put(RECORDING_POST.get(), RecordingPostEntity.createAttributes().build());
+            EndfieldStoreMod.LOGGER.info("RecordingPostEntity 属性注册成功！");
 
             // 如果 PickupEntity 继承自 LivingEntity，也需要注册属性
             // event.put(PICKUP.get(), PickupEntity.createAttributes().build());
@@ -57,6 +68,10 @@ public class ModEntities {
             // 注册摩托车的渲染器
             event.registerEntityRenderer(ARC2000.get(), Arc2000Entity.Arc2000Renderer::new);
             EndfieldStoreMod.LOGGER.info("Arc2000Entity 渲染器注册成功！");
+
+            // 注册采录桩的渲染器
+            event.registerEntityRenderer(RECORDING_POST.get(), RecordingPostEntity.RecordingPostRenderer::new);
+            EndfieldStoreMod.LOGGER.info("RecordingPostEntity 渲染器注册成功！");
 
             // 注册皮卡的渲染器
             /*

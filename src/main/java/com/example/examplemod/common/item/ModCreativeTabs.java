@@ -81,10 +81,15 @@ public class ModCreativeTabs {
                         output.accept(ModItems.DIANCHI.get());
                         output.accept(ModItems.YSZZ.get());
                         output.accept(ModItems.ZMDYS.get());
+                        output.accept(ModItems.CAILUZHUANG.get());
                     }).build());
 
     public static class CreativeTabHandler {
         public static void addCreative(BuildCreativeModeTabContentsEvent event) {
+            // 添加采录桩蛋到原版生物蛋标签页
+            if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+                event.accept(ModItems.CLZGEE.get());
+            }
         }
     }
 }

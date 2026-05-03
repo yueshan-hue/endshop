@@ -59,6 +59,8 @@
   "item.endfieldstore.whzh": "雾火之花",
   "item.endfieldstore.yuanshizhongzi": "源石种子",
   "item.endfieldstore.zhongmodiyuanshi": "终末地源石",
+  "item.endfieldstore.cailuzhuang": "采录桩",
+  "item.endfieldstore.clz_gee": "采录桩刷怪蛋",
 
   "item.endfieldstore.sj": "仓储升级模板",
 
@@ -67,6 +69,9 @@
   "item.endfieldstore.yaoshi": "钥匙",
 
   "item.endfieldstore.kuaidi": "快递",
+
+  "key.category.endfieldstore": "终末地商店",
+  "key.endfieldstore.recording_post": "收集采录桩",
 
   "item.endfieldstore.dianchi": "电池",
   "block.endfieldstore.kuaidi_fasheqi": "快递发射器",
