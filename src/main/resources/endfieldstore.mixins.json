@@ -4,7 +4,8 @@
   "package": "com.example.examplemod.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "ProtocolAnchorCoreBlockEntityMixin"
+    "ProtocolAnchorCoreBlockEntityMixin",
+    "StructureGenerateMixin"
   ],
   "client": [
     "ItemStackMixin"
