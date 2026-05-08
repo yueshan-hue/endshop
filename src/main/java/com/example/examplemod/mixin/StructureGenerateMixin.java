@@ -6,6 +6,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import org.slf4j.Logger;
 import com.mojang.logging.LogUtils;
+import net.neoforged.fml.ModList;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,8 +16,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class StructureGenerateMixin {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ResourceLocation TIANSHIZHU = ResourceLocation.fromNamespaceAndPath("endfieldstore", "tianshizhu");
+    private static boolean hasLogged = false;
 
-    // 注入结构生成最开始
     @Inject(method = "generate", at = @At("HEAD"), cancellable = true)
     private void cancelTianshizhu(net.minecraft.core.RegistryAccess registryAccess,
                                   net.minecraft.world.level.chunk.ChunkGenerator chunkGenerator,
@@ -32,17 +33,23 @@ public class StructureGenerateMixin {
 
         Structure thisStructure = (Structure) (Object) this;
 
-        // 从世界注册表获取结构 ID（1.21.1 唯一正确写法）
         registryAccess.registry(net.minecraft.core.registries.Registries.STRUCTURE).ifPresent(registry -> {
             ResourceLocation id = registry.getKey(thisStructure);
 
             if (id != null && id.equals(TIANSHIZHU)) {
-                // 读取配置
-                boolean allow = ModConfig.SERVER.tianshizhuGenerate.get();
-                LOGGER.info("[拦截] 天师柱生成：{}", allow ? "允许" : "禁止");
+                boolean hasCreate = ModList.get().isLoaded("create");
+                boolean allowFromConfig = ModConfig.SERVER.tianshizhuGenerate.get();
+                boolean allow = allowFromConfig && hasCreate;
 
-                // 配置关闭 → 直接禁止生成
                 if (!allow) {
+                    if (!hasLogged) {
+                        if (allowFromConfig && !hasCreate) {
+                            LOGGER.warn("[拦截] 天师柱生成失败：需要安装机械动力模组 (Create Mod)");
+                        } else if (!allowFromConfig) {
+                            LOGGER.info("[拦截] 天师柱生成配置已关闭");
+                        }
+                        hasLogged = true;
+                    }
                     cir.setReturnValue(StructureStart.INVALID_START);
                 }
             }

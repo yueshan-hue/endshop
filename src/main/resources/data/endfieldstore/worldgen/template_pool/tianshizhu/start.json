@@ -3,7 +3,7 @@
     {
       "element": {
         "element_type": "minecraft:single_pool_element",
-        "location": "endfieldstore:dizuo1",
+        "location": "endfieldstore:tianshizhu",
         "processors": "minecraft:empty",
         "projection": "rigid"
       },

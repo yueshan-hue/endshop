@@ -5,7 +5,7 @@
   "spawn_overrides": {},
   "terrain_adaptation": "beard_thin",
   "start_pool": "endfieldstore:tianshizhu/start",
-  "size": 1,
+  "size": 20,
   "start_height": {
     "absolute": 0
   },
