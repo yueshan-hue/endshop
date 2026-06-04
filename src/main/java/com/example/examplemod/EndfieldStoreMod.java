@@ -219,14 +219,19 @@ public class EndfieldStoreMod {
                 com.example.examplemod.network.Diaoduquan.DispatchDataUpdatePacket::handle
         );
 
-        // 新增：注册配置同步网络包
+        // 新增：注册调度券取出/存入操作包
+        registrar.playToServer(
+                com.example.examplemod.network.Diaoduquan.DispatchScrollOperationPacket.TYPE,
+                com.example.examplemod.network.Diaoduquan.DispatchScrollOperationPacket.STREAM_CODEC,
+                com.example.examplemod.network.Diaoduquan.DispatchScrollOperationPacket::handle
+        );
+
         registrar.playToClient(
                 StructureSelectSyncPacket.TYPE,
                 StructureSelectSyncPacket.STREAM_CODEC,
                 StructureSelectSyncPacket::handleClient
         );
 
-        // 注册采录桩杀死网络包
         registrar.playToServer(
                 RecordingPostKillPacket.TYPE,
                 RecordingPostKillPacket.STREAM_CODEC,

@@ -1,4 +1,3 @@
-// 文件路径: com/example/examplemod/gui/ResourceGUI.java
 package com.example.examplemod.gui;
 
 import com.example.examplemod.common.item.ModItems;
@@ -6,6 +5,7 @@ import com.example.examplemod.data.DispatchScrollSystem;
 import com.example.examplemod.data.WorldDataInitializer;
 import com.example.examplemod.network.Diaoduquan.DispatchDataRequestPacket;
 import com.example.examplemod.network.Diaoduquan.DispatchDataUpdatePacket;
+import com.example.examplemod.network.Diaoduquan.DispatchScrollOperationPacket;
 import com.example.examplemod.network.ResourceGUI.ResourceDataRequestPacket;
 import com.example.examplemod.network.ResourceGUI.ResourceDataUpdatePacket;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -72,6 +72,9 @@ public class ResourceGUI extends Screen {
     private static final int RESTORE_TIME_Y_OFFSET = 2;
     private static final int RESTORE_TEXT_COLOR = 0xAAAAAA;
 
+    private static final int INPUT_BOX_WIDTH = 100;
+    private static final int BUTTON_SPACING = 5;
+
     private static final ResourceLocation BACKGROUND_TEXTURE =
             ResourceLocation.fromNamespaceAndPath("endfieldstore", "textures/gui/resource_bg.png");
 
@@ -101,27 +104,22 @@ public class ResourceGUI extends Screen {
     private float[][] scrollPositions = new float[2][4];
     private boolean[][] isDragging = new boolean[2][4];
 
-    // 调度券数值
     private long cachedValue = 0;
     private boolean hasRequestedDispatch = false;
 
-    // 物品价格缓存
     private Map<String, Integer> localPriceMap = new ConcurrentHashMap<>();
-    // 物品乘数缓存
     private Map<String, Double> localMultiplierMap = new ConcurrentHashMap<>();
 
-    // 调度券更新方法（供网络包调用）
     public void updateDispatchData(long wulingAmount, long sihaoAmount) {
         if (regionType == REGION_WULING) {
             this.cachedValue = wulingAmount;
         } else {
             this.cachedValue = sihaoAmount;
         }
+        updateButtonEnabledState();
+        clampInputValueToMax();
     }
 
-    /**
-     * 从服务端接收资源数据（包含价格、限购、库存、乘数等）
-     */
     public void updateResourceData(
             Map<String, Integer> priceMap,
             Map<String, Integer> limitRules,
@@ -130,23 +128,18 @@ public class ResourceGUI extends Screen {
             Map<String, Double> multiplierMap,
             Map<String, Long> timestampMap) {
 
-        // 更新价格缓存
         this.localPriceMap.clear();
         this.localPriceMap.putAll(priceMap);
 
-        // 更新限购规则
         this.localLimitRules.clear();
         this.localLimitRules.putAll(limitRules);
 
-        // 更新购买记录
         this.localPurchasedCount.clear();
         this.localPurchasedCount.putAll(purchasedMap);
 
-        // 更新库存
         this.localStockCount.clear();
         this.localStockCount.putAll(stockMap);
 
-        // 更新乘数
         this.localMultiplierMap.clear();
         this.localMultiplierMap.putAll(multiplierMap);
     }
@@ -160,11 +153,8 @@ public class ResourceGUI extends Screen {
     private List<ItemStack> soldOutItems = new ArrayList<>();
     private List<ItemStack> flexibleMarketItems = new ArrayList<>();
 
-    // 本地缓存：物品已购买数量（用于实时显示）
     private Map<String, Integer> localPurchasedCount = new ConcurrentHashMap<>();
-    // 本地缓存：物品库存
     private Map<String, Integer> localStockCount = new ConcurrentHashMap<>();
-    // 本地缓存：物品限购上限
     private Map<String, Integer> localLimitRules = new ConcurrentHashMap<>();
 
     private Map<String, Integer> itemQuantities = new HashMap<>();
@@ -204,25 +194,29 @@ public class ResourceGUI extends Screen {
     private long lastSoldOutUpdateTime = 0;
     private static final long SOLD_OUT_UPDATE_INTERVAL = 1000;
 
-    // 玩家ID
     private UUID playerId;
 
-    // 资源数据请求标志
     private boolean hasRequestedResourceData = false;
 
-    // 单机模式标志
     private boolean isSinglePlayer = false;
+
+    private String inputBoxText = "0";
+    private boolean isInputBoxFocused = false;
+    private int inputBoxX;
+    private int inputBoxY;
+    private int inputBoxWidth = INPUT_BOX_WIDTH;
+    private int inputBoxHeight = 16;
+    private Button withdrawButton;
+    private Button depositButton;
 
     public ResourceGUI(int regionType) {
         super(Component.literal("物资调研"));
         this.regionType = regionType;
 
-        // 获取玩家ID
         if (Minecraft.getInstance().player != null) {
             this.playerId = Minecraft.getInstance().player.getUUID();
         }
 
-        // 判断是否为单机模式
         Minecraft mc = Minecraft.getInstance();
         this.isSinglePlayer = mc.isSingleplayer();
 
@@ -248,20 +242,15 @@ public class ResourceGUI extends Screen {
         initCulturalHeritageItems();
         initFlexibleMarketItems();
 
-        // 初始化本地缓存
         updateSoldOutItems();
 
         currentScrollPosition = dailyScrollPosition;
         lastSoldOutUpdateTime = System.currentTimeMillis();
     }
 
-    /**
-     * 构建默认价格Map（单机模式备用）
-     */
     private Map<String, Integer> buildDefaultPriceMap() {
         Map<String, Integer> map = new HashMap<>();
 
-        // 高价值物品
         map.put("lms", 10000000);
         map.put("hx2000", 16000000);
         map.put("gjztq", 16000000);
@@ -293,7 +282,6 @@ public class ResourceGUI extends Screen {
         map.put("rgbg", 1200000);
         map.put("xrgd", 1200000);
 
-        // 普通物品
         map.put("xxzy", 1200);
         map.put("zpzs", 1200);
         map.put("zdzs", 1200);
@@ -322,9 +310,6 @@ public class ResourceGUI extends Screen {
         return map;
     }
 
-    /**
-     * 刷新本地限购和库存数据，同时加载价格
-     */
     private void refreshLocalData() {
         if (playerId == null) return;
 
@@ -334,7 +319,6 @@ public class ResourceGUI extends Screen {
         localPriceMap.clear();
         localMultiplierMap.clear();
 
-        // 获取所有物品的限购规则
         Map<String, int[]> allRules = WorldDataInitializer.getAllItemLimitRules();
         for (Map.Entry<String, int[]> entry : allRules.entrySet()) {
             String itemId = entry.getKey();
@@ -347,24 +331,19 @@ public class ResourceGUI extends Screen {
             localStockCount.put(itemId, stock);
         }
 
-        // ==================== 加载价格数据 ====================
         Map<String, Integer> allPrices = WorldDataInitializer.getAllItemPrices();
         if (allPrices != null && !allPrices.isEmpty()) {
-            // 从 WorldDataInitializer 获取成功
             localPriceMap.putAll(allPrices);
         } else {
-            // 获取失败，使用默认价格
             localPriceMap.putAll(buildDefaultPriceMap());
         }
 
-        // 获取乘数
         Set<String> itemsWithMultiplier = WorldDataInitializer.getItemsWithMultiplier();
         for (String itemId : itemsWithMultiplier) {
             double multiplier = WorldDataInitializer.getPlayerItemMultiplier(playerId, itemId);
             localMultiplierMap.put(itemId, multiplier);
         }
 
-        // 处理弹性需求物资（没有限购规则）
         for (ItemStack item : flexibleMarketItems) {
             String itemId = getItemIdFromStack(item);
             if (!localLimitRules.containsKey(itemId)) {
@@ -376,32 +355,20 @@ public class ResourceGUI extends Screen {
         }
     }
 
-    /**
-     * 获取物品价格（从本地缓存读取）
-     */
     private int getItemPrice(String itemId) {
         return localPriceMap.getOrDefault(itemId, 1200);
     }
 
-    /**
-     * 获取物品乘数（从本地缓存读取）
-     */
     private double getMultiplier(String itemId) {
         return localMultiplierMap.getOrDefault(itemId, 0.0);
     }
 
-    /**
-     * 获取实际价格（带乘数）
-     */
     private int getActualPrice(String itemId) {
         int basePrice = getItemPrice(itemId);
         double multiplier = getMultiplier(itemId);
         return (int)(basePrice * (1.0 + multiplier));
     }
 
-    /**
-     * 请求服务端同步资源数据（联机模式）
-     */
     private void requestResourceData() {
         if (playerId != null && !hasRequestedResourceData && !isSinglePlayer) {
             hasRequestedResourceData = true;
@@ -410,9 +377,6 @@ public class ResourceGUI extends Screen {
         }
     }
 
-    /**
-     * 请求服务端同步调度券数据（联机模式）
-     */
     private void requestDispatchData() {
         if (playerId != null && !hasRequestedDispatch && !isSinglePlayer) {
             hasRequestedDispatch = true;
@@ -421,9 +385,6 @@ public class ResourceGUI extends Screen {
         }
     }
 
-    /**
-     * 获取物品剩余可购买数量（从本地缓存读取）
-     */
     private int getRemainingQuotaFromLocal(String itemId) {
         int limit = localLimitRules.getOrDefault(itemId, -1);
         if (limit == -1) return -1;
@@ -431,21 +392,14 @@ public class ResourceGUI extends Screen {
         return Math.max(0, limit - purchased);
     }
 
-    /**
-     * 获取物品剩余库存（从本地缓存读取）
-     */
     private int getStockFromLocal(String itemId) {
         return localStockCount.getOrDefault(itemId, -1);
     }
 
-    /**
-     * 更新本地购买数量（购买成功后调用）
-     */
     private void updateLocalPurchased(String itemId, int amount) {
         int current = localPurchasedCount.getOrDefault(itemId, 0);
         localPurchasedCount.put(itemId, current + amount);
 
-        // 同时更新库存
         int stock = localStockCount.getOrDefault(itemId, -1);
         if (stock != -1) {
             localStockCount.put(itemId, stock - amount);
@@ -553,7 +507,6 @@ public class ResourceGUI extends Screen {
         soldOutItems.clear();
         UUID playerId = minecraft.player.getUUID();
 
-        // 检查日用消耗品
         for (ItemStack item : dailyConsumptionItems) {
             String itemId = getItemIdFromStack(item);
 
@@ -569,7 +522,6 @@ public class ResourceGUI extends Screen {
             }
         }
 
-        // 检查工业货品
         for (ItemStack item : industrialGoodsItems) {
             String itemId = getItemIdFromStack(item);
 
@@ -585,7 +537,6 @@ public class ResourceGUI extends Screen {
             }
         }
 
-        // 检查人文物产
         for (ItemStack item : culturalHeritageItems) {
             String itemId = getItemIdFromStack(item);
 
@@ -601,7 +552,6 @@ public class ResourceGUI extends Screen {
             }
         }
 
-        // 检查弹性需求物资
         for (ItemStack item : flexibleMarketItems) {
             String itemId = getItemIdFromStack(item);
 
@@ -680,9 +630,6 @@ public class ResourceGUI extends Screen {
         }
     }
 
-    /**
-     * 获取物品中文名称（从语言文件读取）
-     */
     private String getItemChineseName(ItemStack itemStack) {
         if (itemStack.isEmpty()) return "";
         return itemStack.getHoverName().getString();
@@ -718,19 +665,180 @@ public class ResourceGUI extends Screen {
         }
     }
 
+    private int getCurrentInputValue() {
+        try {
+            return Integer.parseInt(inputBoxText);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private int getMaxInputValue() {
+        int maxWithdraw = (int) Math.min(cachedValue, Integer.MAX_VALUE);
+        int maxDeposit = getDispatchScrollCountInInventory();
+        return Math.max(maxWithdraw, maxDeposit);
+    }
+
+    private int getDispatchScrollCountInInventory() {
+        if (minecraft == null || minecraft.player == null) return 0;
+        Player player = minecraft.player;
+        ItemStack targetItem;
+        if (regionType == REGION_WULING) {
+            targetItem = new ItemStack(ModItems.WULING_DISPATCH_SCROLL.get());
+        } else {
+            targetItem = new ItemStack(ModItems.SIHAO_GUANDI_DISPATCH_SCROLL.get());
+        }
+        int count = 0;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (ItemStack.isSameItemSameComponents(stack, targetItem)) {
+                count += stack.getCount();
+            }
+        }
+        return count;
+    }
+
+    private void clampInputValueToMax() {
+        int maxValue = getMaxInputValue();
+        int currentValue = getCurrentInputValue();
+        if (currentValue > maxValue && maxValue > 0) {
+            inputBoxText = String.valueOf(maxValue);
+        } else if (currentValue < 0) {
+            inputBoxText = "0";
+        }
+    }
+
+    private void setInputValue(int value) {
+        int maxValue = getMaxInputValue();
+        if (value > maxValue) {
+            value = maxValue;
+        }
+        if (value < 0) {
+            value = 0;
+        }
+        inputBoxText = String.valueOf(value);
+        updateButtonEnabledState();
+    }
+
+    private void updateButtonEnabledState() {
+        if (withdrawButton != null && depositButton != null) {
+            int amount = getCurrentInputValue();
+            boolean hasValidAmount = amount > 0;
+            withdrawButton.active = hasValidAmount && cachedValue >= amount;
+            depositButton.active = hasValidAmount && getDispatchScrollCountInInventory() >= amount;
+        }
+    }
+
+    private void performWithdraw() {
+        int amount = getCurrentInputValue();
+        if (amount <= 0) {
+            showNotification("请输入大于0的数量");
+            return;
+        }
+        if (cachedValue < amount) {
+            showNotification("调度券不足！当前只有 " + cachedValue + " 张");
+            return;
+        }
+        if (isSinglePlayer) {
+            Player player = minecraft.player;
+            if (player == null) return;
+            DispatchScrollSystem system = DispatchScrollSystem.getInstance();
+            ItemStack scrollStack;
+            if (regionType == REGION_WULING) {
+                if (system.removeWuling(player, amount)) {
+                    scrollStack = new ItemStack(ModItems.WULING_DISPATCH_SCROLL.get(), amount);
+                    player.getInventory().add(scrollStack);
+                    cachedValue = system.getWuling(player);
+                    showNotification("成功取出 " + amount + " 张武陵调度券");
+                } else {
+                    showNotification("取出失败");
+                }
+            } else {
+                if (system.removeSihao(player, amount)) {
+                    scrollStack = new ItemStack(ModItems.SIHAO_GUANDI_DISPATCH_SCROLL.get(), amount);
+                    player.getInventory().add(scrollStack);
+                    cachedValue = system.getSihao(player);
+                    showNotification("成功取出 " + amount + " 张四号谷地调度券");
+                } else {
+                    showNotification("取出失败");
+                }
+            }
+        } else {
+            int operationType = (regionType == REGION_WULING) ? 2 : 4;
+            DispatchScrollOperationPacket packet = new DispatchScrollOperationPacket(playerId, operationType, amount);
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(packet);
+            cachedValue -= amount;
+            showNotification("正在取出 " + amount + " 张调度券...");
+        }
+        updateButtonEnabledState();
+        clampInputValueToMax();
+    }
+
+    private void performDeposit() {
+        int amount = getCurrentInputValue();
+        if (amount <= 0) {
+            showNotification("请输入大于0的数量");
+            return;
+        }
+        int inventoryCount = getDispatchScrollCountInInventory();
+        if (inventoryCount < amount) {
+            showNotification("背包中没有足够的调度券！当前背包有 " + inventoryCount + " 张");
+            return;
+        }
+        if (isSinglePlayer) {
+            Player player = minecraft.player;
+            if (player == null) return;
+            DispatchScrollSystem system = DispatchScrollSystem.getInstance();
+            ItemStack scrollStack;
+            int toRemove = amount;
+            if (regionType == REGION_WULING) {
+                scrollStack = new ItemStack(ModItems.WULING_DISPATCH_SCROLL.get());
+                for (int i = 0; i < player.getInventory().getContainerSize() && toRemove > 0; i++) {
+                    ItemStack stack = player.getInventory().getItem(i);
+                    if (ItemStack.isSameItemSameComponents(stack, scrollStack)) {
+                        int removeCount = Math.min(toRemove, stack.getCount());
+                        stack.shrink(removeCount);
+                        toRemove -= removeCount;
+                    }
+                }
+                system.addWuling(player, amount);
+                cachedValue = system.getWuling(player);
+                showNotification("成功存入 " + amount + " 张武陵调度券");
+            } else {
+                scrollStack = new ItemStack(ModItems.SIHAO_GUANDI_DISPATCH_SCROLL.get());
+                for (int i = 0; i < player.getInventory().getContainerSize() && toRemove > 0; i++) {
+                    ItemStack stack = player.getInventory().getItem(i);
+                    if (ItemStack.isSameItemSameComponents(stack, scrollStack)) {
+                        int removeCount = Math.min(toRemove, stack.getCount());
+                        stack.shrink(removeCount);
+                        toRemove -= removeCount;
+                    }
+                }
+                system.addSihao(player, amount);
+                cachedValue = system.getSihao(player);
+                showNotification("成功存入 " + amount + " 张四号谷地调度券");
+            }
+        } else {
+            int operationType = (regionType == REGION_WULING) ? 1 : 3;
+            DispatchScrollOperationPacket packet = new DispatchScrollOperationPacket(playerId, operationType, amount);
+            net.neoforged.neoforge.network.PacketDistributor.sendToServer(packet);
+            cachedValue += amount;
+            showNotification("正在存入 " + amount + " 张调度券...");
+        }
+        updateButtonEnabledState();
+        clampInputValueToMax();
+    }
+
     @Override
     protected void init() {
         super.init();
 
-        // 刷新本地数据（限购、库存、价格）
         refreshLocalData();
 
-        // 联机模式请求网络数据
         if (!isSinglePlayer) {
             requestDispatchData();
             requestResourceData();
         } else {
-            // 单机模式：获取调度券数值
             if (minecraft != null && minecraft.player != null) {
                 DispatchScrollSystem system = DispatchScrollSystem.getInstance();
                 if (regionType == REGION_WULING) {
@@ -840,6 +948,107 @@ public class ResourceGUI extends Screen {
             };
             this.addRenderableWidget(tabButton);
         }
+
+        int elasticTabX = tabX + tabWidths[0];
+        int elasticTabWidth = tabWidths[1];
+
+        int controlPanelX = elasticTabX + elasticTabWidth + 10;
+        int controlPanelY = tabY;
+        int controlHeight = 16;
+
+        inputBoxX = controlPanelX;
+        inputBoxY = controlPanelY;
+        inputBoxWidth = INPUT_BOX_WIDTH;
+        inputBoxHeight = controlHeight;
+
+        String withdrawText = "取出";
+        int withdrawWidth = this.font.width(withdrawText) + 8;
+
+        withdrawButton = new Button(0, 0, withdrawWidth, controlHeight,
+                Component.literal(withdrawText),
+                button -> performWithdraw(),
+                (component) -> Component.literal("取出调度券")) {
+
+            @Override
+            public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+                boolean isHovered = this.isHovered();
+                boolean isEnabled = this.active;
+
+                int backgroundColor;
+                if (!isEnabled) {
+                    backgroundColor = 0xFF666666;
+                } else if (isHovered) {
+                    backgroundColor = 0xFF4A90E2;
+                } else {
+                    backgroundColor = 0xFFD0D0D0;
+                }
+
+                guiGraphics.fill(this.getX(), this.getY(),
+                        this.getX() + this.width, this.getY() + this.height,
+                        backgroundColor);
+
+                int borderColor = isHovered && isEnabled ? 0xFF2A70C0 : 0xFF808080;
+                guiGraphics.renderOutline(this.getX(), this.getY(), this.width, this.height, borderColor);
+
+                int textColor = !isEnabled ? 0x888888 : (isHovered ? 0xFFFFFF : 0x333333);
+                int textX = this.getX() + (this.width - minecraft.font.width(withdrawText)) / 2;
+                int textY = this.getY() + (this.height - 9) / 2;
+                guiGraphics.drawString(minecraft.font, withdrawText, textX, textY, textColor, false);
+            }
+        };
+        this.addRenderableWidget(withdrawButton);
+
+        String depositText = "存入";
+        int depositWidth = this.font.width(depositText) + 8;
+
+        depositButton = new Button(0, 0, depositWidth, controlHeight,
+                Component.literal(depositText),
+                button -> performDeposit(),
+                (component) -> Component.literal("存入调度券")) {
+
+            @Override
+            public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
+                boolean isHovered = this.isHovered();
+                boolean isEnabled = this.active;
+
+                int backgroundColor;
+                if (!isEnabled) {
+                    backgroundColor = 0xFF666666;
+                } else if (isHovered) {
+                    backgroundColor = 0xFF4A90E2;
+                } else {
+                    backgroundColor = 0xFFD0D0D0;
+                }
+
+                guiGraphics.fill(this.getX(), this.getY(),
+                        this.getX() + this.width, this.getY() + this.height,
+                        backgroundColor);
+
+                int borderColor = isHovered && isEnabled ? 0xFF2A70C0 : 0xFF808080;
+                guiGraphics.renderOutline(this.getX(), this.getY(), this.width, this.height, borderColor);
+
+                int textColor = !isEnabled ? 0x888888 : (isHovered ? 0xFFFFFF : 0x333333);
+                int textX = this.getX() + (this.width - minecraft.font.width(depositText)) / 2;
+                int textY = this.getY() + (this.height - 9) / 2;
+                guiGraphics.drawString(minecraft.font, depositText, textX, textY, textColor, false);
+            }
+        };
+        this.addRenderableWidget(depositButton);
+
+        updateButtonPositions();
+        clampInputValueToMax();
+        updateButtonEnabledState();
+    }
+
+    private void updateButtonPositions() {
+        if (withdrawButton != null) {
+            withdrawButton.setX(inputBoxX + inputBoxWidth + BUTTON_SPACING);
+            withdrawButton.setY(inputBoxY);
+        }
+        if (depositButton != null) {
+            depositButton.setX(inputBoxX + inputBoxWidth + BUTTON_SPACING + withdrawButton.getWidth() + BUTTON_SPACING);
+            depositButton.setY(inputBoxY);
+        }
     }
 
     @Override
@@ -879,15 +1088,24 @@ public class ResourceGUI extends Screen {
         }
     }
 
+    private boolean isNumeric(String str) {
+        if (str == null || str.isEmpty()) {
+            return false;
+        }
+        try {
+            Integer.parseInt(str);
+            return true;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        // 显示调度券数值
         String displayText;
         if (isSinglePlayer) {
-            // 单机模式：直接显示
             displayText = formatValue(cachedValue);
         } else {
-            // 联机模式：显示网络同步数据
             if (cachedValue == 0 && !hasRequestedDispatch) {
                 displayText = "加载中.../3000万";
             } else {
@@ -952,6 +1170,22 @@ public class ResourceGUI extends Screen {
 
         boolean isStableDemand = "稳定需求物资".equals(selectedTab);
         boolean isFlexibleDemand = "弹性需求物资".equals(selectedTab);
+
+        guiGraphics.fill(inputBoxX, inputBoxY, inputBoxX + inputBoxWidth, inputBoxY + inputBoxHeight, 0xFF333333);
+        guiGraphics.renderOutline(inputBoxX, inputBoxY, inputBoxWidth, inputBoxHeight, 0xFFFFFFFF);
+
+        String displayInputText = inputBoxText;
+        int inputTextX = inputBoxX + 2;
+        int inputTextY = inputBoxY + (inputBoxHeight - 9) / 2;
+        guiGraphics.drawString(this.font, displayInputText, inputTextX, inputTextY, 0xFFFFFF, true);
+
+        if (isInputBoxFocused && (System.currentTimeMillis() / 500 % 2 == 0)) {
+            int cursorX = inputTextX + this.font.width(displayInputText);
+            guiGraphics.fill(cursorX, inputTextY, cursorX + 1, inputTextY + 9, 0xFFFFFF);
+        }
+
+        updateButtonPositions();
+        updateButtonEnabledState();
 
         if (isStableDemand) {
             for (int i = 0; i < 4; i++) {
@@ -1022,71 +1256,69 @@ public class ResourceGUI extends Screen {
 
             guiGraphics.fill(lineStartX, lineY, lineEndX, lineY + LINE_HEIGHT, 0xFF808080);
 
-            if (regionType == REGION_SIHAO) {
-                itemsStartX = squareX + SQUARE_BUTTON_SIZE + ITEM_START_OFFSET;
-                itemsStartY = titleY + ITEM_TOP_OFFSET + 9;
+            itemsStartX = squareX + SQUARE_BUTTON_SIZE + ITEM_START_OFFSET;
+            itemsStartY = titleY + ITEM_TOP_OFFSET + 9;
 
-                int endX = lineEndX - ITEM_RIGHT_OFFSET;
-                int availableWidth = endX - itemsStartX;
-                itemSize = (availableWidth - (ITEMS_PER_ROW - 1) * ITEM_SPACING) / ITEMS_PER_ROW;
-                if (itemSize < 16) itemSize = 16;
+            int endX = lineEndX - ITEM_RIGHT_OFFSET;
+            int availableWidth = endX - itemsStartX;
+            itemSize = (availableWidth - (ITEMS_PER_ROW - 1) * ITEM_SPACING) / ITEMS_PER_ROW;
+            if (itemSize < 16) itemSize = 16;
 
-                itemScrollAreaTop = lineY + SCROLLBAR_AREA_TOP_OFFSET;
-                itemScrollAreaBottom = guiY + GUI_HEIGHT - 15;
-                itemScrollAreaHeight = itemScrollAreaBottom - itemScrollAreaTop;
-                itemScrollBarX = lineEndX + SCROLLBAR_HORIZONTAL_OFFSET;
+            itemScrollAreaTop = lineY + SCROLLBAR_AREA_TOP_OFFSET;
+            itemScrollAreaBottom = guiY + GUI_HEIGHT - 15;
+            itemScrollAreaHeight = itemScrollAreaBottom - itemScrollAreaTop;
+            itemScrollBarX = lineEndX + SCROLLBAR_HORIZONTAL_OFFSET;
 
-                if (selectedButtonIndex == 0) {
-                    List<ItemStack> displayItems = new ArrayList<>();
-                    for (ItemStack item : dailyConsumptionItems) {
-                        if (shouldShowInOriginalList(item)) {
-                            displayItems.add(item);
-                        }
-                    }
-                    totalRows = (displayItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
-                    int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
-                    itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
-                    renderItemsWithScroll(guiGraphics, displayItems, false, mouseX, mouseY);
-                } else if (selectedButtonIndex == 1) {
-                    List<ItemStack> displayItems = new ArrayList<>();
-                    for (ItemStack item : industrialGoodsItems) {
-                        if (shouldShowInOriginalList(item)) {
-                            displayItems.add(item);
-                        }
-                    }
-                    totalRows = (displayItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
-                    int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
-                    itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
-                    renderItemsWithScroll(guiGraphics, displayItems, false, mouseX, mouseY);
-                } else if (selectedButtonIndex == 2) {
-                    List<ItemStack> displayItems = new ArrayList<>();
-                    for (ItemStack item : culturalHeritageItems) {
-                        if (shouldShowInOriginalList(item)) {
-                            displayItems.add(item);
-                        }
-                    }
-                    totalRows = (displayItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
-                    int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
-                    itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
-                    renderItemsWithScroll(guiGraphics, displayItems, false, mouseX, mouseY);
-                } else if (selectedButtonIndex == 3) {
-                    if (soldOutItems.isEmpty()) {
-                        String soldOutText = "暂无已售罄物品";
-                        int soldOutTextX = itemsStartX;
-                        int soldOutTextY = itemsStartY;
-                        guiGraphics.drawString(this.font, soldOutText, soldOutTextX, soldOutTextY, 0xFFFFFF, true);
-                        itemTotalContentHeight = 0;
-                    } else {
-                        totalRows = (soldOutItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
-                        int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
-                        itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
-                        renderSoldOutItemsWithScroll(guiGraphics, soldOutItems, mouseX, mouseY);
+            if (selectedButtonIndex == 0) {
+                List<ItemStack> displayItems = new ArrayList<>();
+                for (ItemStack item : dailyConsumptionItems) {
+                    if (shouldShowInOriginalList(item)) {
+                        displayItems.add(item);
                     }
                 }
-
-                if (itemTotalContentHeight > 0) {
-                    drawItemScrollbar(guiGraphics, mouseX, mouseY);
+                totalRows = (displayItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
+                int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
+                itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
+                renderItemsWithScroll(guiGraphics, displayItems, false, mouseX, mouseY);
+            } else if (selectedButtonIndex == 1) {
+                List<ItemStack> displayItems = new ArrayList<>();
+                for (ItemStack item : industrialGoodsItems) {
+                    if (shouldShowInOriginalList(item)) {
+                        displayItems.add(item);
+                    }
                 }
+                totalRows = (displayItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
+                int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
+                itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
+                renderItemsWithScroll(guiGraphics, displayItems, false, mouseX, mouseY);
+            } else if (selectedButtonIndex == 2) {
+                List<ItemStack> displayItems = new ArrayList<>();
+                for (ItemStack item : culturalHeritageItems) {
+                    if (shouldShowInOriginalList(item)) {
+                        displayItems.add(item);
+                    }
+                }
+                totalRows = (displayItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
+                int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
+                itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
+                renderItemsWithScroll(guiGraphics, displayItems, false, mouseX, mouseY);
+            } else if (selectedButtonIndex == 3) {
+                if (soldOutItems.isEmpty()) {
+                    String soldOutText = "暂无已售罄物品";
+                    int soldOutTextX = itemsStartX;
+                    int soldOutTextY = itemsStartY;
+                    guiGraphics.drawString(this.font, soldOutText, soldOutTextX, soldOutTextY, 0xFFFFFF, true);
+                    itemTotalContentHeight = 0;
+                } else {
+                    totalRows = (soldOutItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
+                    int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
+                    itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
+                    renderSoldOutItemsWithScroll(guiGraphics, soldOutItems, mouseX, mouseY);
+                }
+            }
+
+            if (itemTotalContentHeight > 0) {
+                drawItemScrollbar(guiGraphics, mouseX, mouseY);
             }
 
         } else if (isFlexibleDemand) {
@@ -1140,36 +1372,34 @@ public class ResourceGUI extends Screen {
 
             guiGraphics.fill(lineStartX, lineY, lineEndX, lineY + LINE_HEIGHT, 0xFF808080);
 
-            if (regionType == REGION_SIHAO) {
-                itemsStartX = squareX + SQUARE_BUTTON_SIZE + ITEM_START_OFFSET;
-                itemsStartY = marketTextY + 9 + 5;
+            itemsStartX = squareX + SQUARE_BUTTON_SIZE + ITEM_START_OFFSET;
+            itemsStartY = marketTextY + 9 + 5;
 
-                int endX = lineEndX - ITEM_RIGHT_OFFSET;
-                int availableWidth = endX - itemsStartX;
-                itemSize = (availableWidth - (ITEMS_PER_ROW - 1) * ITEM_SPACING) / ITEMS_PER_ROW;
-                if (itemSize < 16) itemSize = 16;
+            int endX = lineEndX - ITEM_RIGHT_OFFSET;
+            int availableWidth = endX - itemsStartX;
+            itemSize = (availableWidth - (ITEMS_PER_ROW - 1) * ITEM_SPACING) / ITEMS_PER_ROW;
+            if (itemSize < 16) itemSize = 16;
 
-                itemScrollAreaTop = lineY + SCROLLBAR_AREA_TOP_OFFSET;
-                itemScrollAreaBottom = guiY + GUI_HEIGHT - 15;
-                itemScrollAreaHeight = itemScrollAreaBottom - itemScrollAreaTop;
-                itemScrollBarX = lineEndX + SCROLLBAR_HORIZONTAL_OFFSET;
+            itemScrollAreaTop = lineY + SCROLLBAR_AREA_TOP_OFFSET;
+            itemScrollAreaBottom = guiY + GUI_HEIGHT - 15;
+            itemScrollAreaHeight = itemScrollAreaBottom - itemScrollAreaTop;
+            itemScrollBarX = lineEndX + SCROLLBAR_HORIZONTAL_OFFSET;
 
-                List<ItemStack> displayItems = new ArrayList<>();
-                for (ItemStack item : flexibleMarketItems) {
-                    if (shouldShowInOriginalList(item)) {
-                        displayItems.add(item);
-                    }
+            List<ItemStack> displayItems = new ArrayList<>();
+            for (ItemStack item : flexibleMarketItems) {
+                if (shouldShowInOriginalList(item)) {
+                    displayItems.add(item);
                 }
+            }
 
-                totalRows = (displayItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
-                int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
-                itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
+            totalRows = (displayItems.size() + ITEMS_PER_ROW - 1) / ITEMS_PER_ROW;
+            int itemTotalHeight = totalRows * (itemSize + ITEM_SPACING + TEXT_BACKGROUND_HEIGHT + TEXT_OFFSET);
+            itemTotalContentHeight = itemTotalHeight + BOTTOM_MARGIN;
 
-                renderItemsWithScroll(guiGraphics, displayItems, true, mouseX, mouseY);
+            renderItemsWithScroll(guiGraphics, displayItems, true, mouseX, mouseY);
 
-                if (itemTotalContentHeight > 0) {
-                    drawItemScrollbar(guiGraphics, mouseX, mouseY);
-                }
+            if (itemTotalContentHeight > 0) {
+                drawItemScrollbar(guiGraphics, mouseX, mouseY);
             }
         }
 
@@ -1281,13 +1511,10 @@ public class ResourceGUI extends Screen {
 
         String itemId = getItemIdFromStack(itemStack);
 
-        // 获取价格
         int price;
         if (showMultiplier && minecraft.player != null) {
-            // 弹性需求：使用带乘数的价格
             price = getActualPrice(itemId);
         } else {
-            // 稳定需求：使用基础价格
             price = getItemPrice(itemId);
         }
 
@@ -1320,7 +1547,6 @@ public class ResourceGUI extends Screen {
         int darkGray = 0x555555;
         guiGraphics.drawString(minecraft.font, priceText, priceX, priceY, darkGray, false);
 
-        // 显示乘数箭头（仅弹性需求）
         if (showMultiplier && minecraft.player != null) {
             double multiplier = getMultiplier(itemId);
 
@@ -1558,15 +1784,11 @@ public class ResourceGUI extends Screen {
         guiGraphics.drawString(minecraft.font, notificationMessage, textX, textY, textColor, false);
     }
 
-    /**
-     * 执行购买操作
-     */
     private boolean performPurchase(String itemId, int quantity, int price, boolean isWuling) {
         if (minecraft == null || minecraft.player == null) return false;
 
         Player player = minecraft.player;
 
-        // 获取当前调度券数量
         long currentScrolls;
         String scrollName;
         int updateType;
@@ -1594,28 +1816,25 @@ public class ResourceGUI extends Screen {
         int totalCost = price * quantity;
 
         if (currentScrolls < totalCost) {
-            showNotification("§c" + scrollName + "不足！需要 " + totalCost + " " + scrollName + "，当前只有 " + currentScrolls + " " + scrollName);
+            showNotification(scrollName + "不足！需要 " + totalCost + " " + scrollName + "，当前只有 " + currentScrolls + " " + scrollName);
             return false;
         }
 
         UUID playerId = player.getUUID();
 
-        // 使用本地缓存检查库存
         int stock = getStockFromLocal(itemId);
         if (stock != -1 && stock < quantity) {
-            showNotification("§c库存不足！当前库存: " + stock + "，需要: " + quantity);
+            showNotification("库存不足！当前库存: " + stock + "，需要: " + quantity);
             return false;
         }
 
-        // 使用本地缓存检查限购
         int remainingQuota = getRemainingQuotaFromLocal(itemId);
         if (remainingQuota < quantity) {
-            showNotification("§c超过限购数量！最多还能购买 " + remainingQuota + " 个");
+            showNotification("超过限购数量！最多还能购买 " + remainingQuota + " 个");
             return false;
         }
 
         if (isSinglePlayer) {
-            // 单机模式：直接调用服务端方法
             DispatchScrollSystem system = DispatchScrollSystem.getInstance();
             boolean success;
             if (regionType == REGION_WULING) {
@@ -1624,23 +1843,20 @@ public class ResourceGUI extends Screen {
                 success = system.removeSihao(player, totalCost);
             }
             if (!success) {
-                showNotification("§c购买失败！");
+                showNotification("购买失败！");
                 return false;
             }
 
             WorldDataInitializer.recordItemPurchase(playerId, itemId, quantity);
 
-            // 更新本地缓存
             updateLocalPurchased(itemId, quantity);
 
-            // 刷新调度券显示
             if (regionType == REGION_WULING) {
                 cachedValue = system.getWuling(player);
             } else {
                 cachedValue = system.getSihao(player);
             }
         } else {
-            // 联机模式：发送网络包
             DispatchDataUpdatePacket dispatchPacket = new DispatchDataUpdatePacket(playerId, updateType, totalCost);
             net.neoforged.neoforge.network.PacketDistributor.sendToServer(dispatchPacket);
 
@@ -1654,7 +1870,6 @@ public class ResourceGUI extends Screen {
             updateLocalPurchased(itemId, quantity);
         }
 
-        // 获取物品并给予玩家
         ItemStack itemStack = getItemStackById(itemId);
         if (!itemStack.isEmpty()) {
             ItemStack giveStack = itemStack.copy();
@@ -1663,12 +1878,12 @@ public class ResourceGUI extends Screen {
             boolean given = player.getInventory().add(giveStack);
             if (!given) {
                 player.drop(giveStack, false);
-                showNotification("§e背包已满，物品已掉落在地上");
+                showNotification("背包已满，物品已掉落在地上");
             }
         }
 
         String itemName = itemStack.getHoverName().getString();
-        showNotification("§a成功购买 " + quantity + " 个 " + itemName + "，花费 " + totalCost + " " + scrollName);
+        showNotification("成功购买 " + quantity + " 个 " + itemName + "，花费 " + totalCost + " " + scrollName);
 
         updateSoldOutItems();
 
@@ -1707,16 +1922,24 @@ public class ResourceGUI extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        boolean isMouseOverInputBox = mouseX >= inputBoxX && mouseX < inputBoxX + inputBoxWidth &&
+                mouseY >= inputBoxY && mouseY < inputBoxY + inputBoxHeight;
+
+        if (isMouseOverInputBox) {
+            isInputBoxFocused = !isInputBoxFocused;
+            return true;
+        } else {
+            isInputBoxFocused = false;
+        }
+
         int guiX = (this.width - GUI_WIDTH) / 2;
         int guiY = (this.height - GUI_HEIGHT) / 2;
 
         boolean shouldHandleItemScroll = false;
-        if (regionType == REGION_SIHAO) {
-            if (isStableDemand() && (selectedButtonIndex == 0 || selectedButtonIndex == 1 || selectedButtonIndex == 2 || selectedButtonIndex == 3)) {
-                shouldHandleItemScroll = true;
-            } else if (isFlexibleDemand()) {
-                shouldHandleItemScroll = true;
-            }
+        if (isStableDemand() && (selectedButtonIndex == 0 || selectedButtonIndex == 1 || selectedButtonIndex == 2 || selectedButtonIndex == 3)) {
+            shouldHandleItemScroll = true;
+        } else if (isFlexibleDemand()) {
+            shouldHandleItemScroll = true;
         }
 
         if (shouldHandleItemScroll && button == 0) {
@@ -1736,7 +1959,7 @@ public class ResourceGUI extends Screen {
             }
         }
 
-        if (regionType == REGION_SIHAO && button == 0) {
+        if (button == 0) {
             int contentScrollRange = itemTotalContentHeight - itemScrollAreaHeight;
             int scrollOffset = (int)(currentScrollPosition * contentScrollRange);
 
@@ -1869,13 +2092,29 @@ public class ResourceGUI extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        boolean shouldHandleItemScroll = false;
-        if (regionType == REGION_SIHAO) {
-            if (isStableDemand() && (selectedButtonIndex == 0 || selectedButtonIndex == 1 || selectedButtonIndex == 2 || selectedButtonIndex == 3)) {
-                shouldHandleItemScroll = true;
-            } else if (isFlexibleDemand()) {
-                shouldHandleItemScroll = true;
+        boolean isMouseOverInputBox = mouseX >= inputBoxX && mouseX < inputBoxX + inputBoxWidth &&
+                mouseY >= inputBoxY && mouseY < inputBoxY + inputBoxHeight;
+
+        if (isMouseOverInputBox) {
+            int amount = getCurrentInputValue();
+            int delta = (int)Math.signum(scrollY);
+            int step = 1;
+            if (hasShiftDown()) {
+                step = 10;
             }
+            int newValue = amount + step * delta;
+            if (newValue < 0) newValue = 0;
+            int maxValue = getMaxInputValue();
+            if (newValue > maxValue) newValue = maxValue;
+            setInputValue(newValue);
+            return true;
+        }
+
+        boolean shouldHandleItemScroll = false;
+        if (isStableDemand() && (selectedButtonIndex == 0 || selectedButtonIndex == 1 || selectedButtonIndex == 2 || selectedButtonIndex == 3)) {
+            shouldHandleItemScroll = true;
+        } else if (isFlexibleDemand()) {
+            shouldHandleItemScroll = true;
         }
 
         if (shouldHandleItemScroll) {
@@ -1886,6 +2125,53 @@ public class ResourceGUI extends Screen {
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
+    @Override
+    public boolean charTyped(char codePoint, int modifiers) {
+        if (isInputBoxFocused) {
+            if (Character.isDigit(codePoint)) {
+                String newText = inputBoxText + codePoint;
+                if (newText.startsWith("0") && newText.length() > 1) {
+                    newText = newText.substring(1);
+                }
+                int value;
+                try {
+                    value = Integer.parseInt(newText);
+                } catch (NumberFormatException e) {
+                    return true;
+                }
+                int maxValue = getMaxInputValue();
+                if (value > maxValue) {
+                    value = maxValue;
+                    newText = String.valueOf(value);
+                }
+                inputBoxText = newText;
+                updateButtonEnabledState();
+                return true;
+            } else if (codePoint == '\b') {
+                if (inputBoxText.length() > 1) {
+                    inputBoxText = inputBoxText.substring(0, inputBoxText.length() - 1);
+                } else {
+                    inputBoxText = "0";
+                }
+                clampInputValueToMax();
+                updateButtonEnabledState();
+                return true;
+            }
+        }
+        return super.charTyped(codePoint, modifiers);
+    }
+
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (isInputBoxFocused) {
+            if (keyCode == 256) {
+                isInputBoxFocused = false;
+                return true;
+            }
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
     }
 
     private boolean isStableDemand() {
